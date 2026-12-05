@@ -18,11 +18,13 @@ const questions = [
 ];
 
 export const dynamic = "force-dynamic";
+/** El carrusel avanza solo y acaba bajando todas sus fotos; las demás están en /referencias. */
+const HOME_REFERENCES_LIMIT = 12;
 
 export default async function HomePage() {
   const [catalogResult, referencesResult, walletOffers] = await Promise.allSettled([
     getCatalogService().then((catalog) => catalog.list()),
-    getPublicDeliveryReferences(),
+    getPublicDeliveryReferences(HOME_REFERENCES_LIMIT),
     getPublicWalletOffers(),
   ]);
   const items = catalogResult.status === "fulfilled" ? catalogResult.value : [];
