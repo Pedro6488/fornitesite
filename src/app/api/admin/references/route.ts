@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorizeStaff } from "@/shared/server/authorize-staff";
-import sharp from "sharp";
+import { refreshPublicDeliveryReferences } from "@/features/community/server/get-community";
+import { REFERENCE_IMAGE_CACHE_CONTROL, REFERENCE_IMAGE_TYPE, toReferenceImage } from "@/features/community/server/reference-image";
 
 export async function POST(request: Request) {
   const staff = await authorizeStaff(request);
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
   }
   let bytes: Buffer;
   try {
-    bytes = await sharp(Buffer.from(await image.arrayBuffer()), { limitInputPixels: 40000000 }).rotate().webp().toBuffer();
+    bytes = await toReferenceImage(Buffer.from(await image.arrayBuffer()));
     if (bytes.length > 5 * 1024 * 1024) throw new Error("Image too large");
   } catch { return NextResponse.json({ error: "La captura no es una imagen válida o es demasiado grande." }, { status: 400 }); }
   const database = staff.database;
@@ -31,13 +32,14 @@ export async function POST(request: Request) {
   if (existingError) return NextResponse.json({ error: "No fue posible consultar las referencias." }, { status: 503 });
   if (existing) return NextResponse.json({ error: "Este pedido ya tiene una referencia publicada." }, { status: 409 });
   const path = `delivery-feedback/${orderId}/${crypto.randomUUID()}.webp`;
-  const { error: uploadError } = await database.storage.from("delivery-feedback").upload(path, bytes, { contentType: "image/webp", upsert: false });
+  const { error: uploadError } = await database.storage.from("delivery-feedback").upload(path, bytes, { contentType: REFERENCE_IMAGE_TYPE, cacheControl: REFERENCE_IMAGE_CACHE_CONTROL, upsert: false });
   if (uploadError) return NextResponse.json({ error: "No fue posible guardar la captura." }, { status: 503 });
-  const { error } = await database.from("delivery_feedback").insert({ order_id: orderId, comment: comment || null, image_storage_path: path, image_mime_type: "image/webp", image_size_bytes: bytes.length });
+  const { error } = await database.from("delivery_feedback").insert({ order_id: orderId, comment: comment || null, image_storage_path: path, image_mime_type: REFERENCE_IMAGE_TYPE, image_size_bytes: bytes.length });
   if (error) {
     await database.storage.from("delivery-feedback").remove([path]);
     return NextResponse.json({ error: error.code === "23505" ? "Este pedido ya tiene una referencia publicada." : "No fue posible publicar la referencia." }, { status: error.code === "23505" ? 409 : 503 });
   }
+  refreshPublicDeliveryReferences();
   return NextResponse.json({ ok: true }, { status: 201 });
 }
 

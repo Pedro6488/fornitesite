@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
+import { refreshPublicDeliveryReferences } from "@/features/community/server/get-community";
+import { REFERENCE_IMAGE_CACHE_CONTROL, REFERENCE_IMAGE_TYPE, toReferenceImage } from "@/features/community/server/reference-image";
 import { SupabaseOrderRepository } from "@/features/orders/infrastructure/supabase-order-repository";
 import { getSupabaseAdmin } from "@/shared/infrastructure/supabase/admin";
 import { consumeCommerceRateLimit } from "@/shared/server/commerce-rate-limit";
 
-const extensions = new Map([
-  ["image/jpeg", "jpg"],
-  ["image/png", "png"],
-  ["image/webp", "webp"],
-]);
+const acceptedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const maximumImageSize = 5 * 1024 * 1024;
 
 export async function POST(request: Request, { params }: { params: Promise<{ orderId: string }> }) {
@@ -41,23 +39,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ ord
 
   const uploadedImages: { storagePath: string; mimeType: string; sizeBytes: number }[] = [];
   for (const image of images) {
-    const extension = extensions.get(image.type);
-    if (!extension || image.size > maximumImageSize) {
+    if (!acceptedTypes.has(image.type) || image.size > maximumImageSize) {
       await removeUploadedImages(database, uploadedImages);
       return NextResponse.json({ error: "Usa JPG, PNG o WEBP de máximo 5 MB por imagen." }, { status: 400 });
     }
-    const bytes = Buffer.from(await image.arrayBuffer());
-    if (!validImageSignature(bytes, image.type)) {
+    const original = Buffer.from(await image.arrayBuffer());
+    if (!validImageSignature(original, image.type)) {
       await removeUploadedImages(database, uploadedImages);
       return NextResponse.json({ error: "El contenido de una imagen no coincide con su formato." }, { status: 400 });
     }
-    const storagePath = `delivery-feedback/${order.id}/${crypto.randomUUID()}.${extension}`;
-    const { error: uploadError } = await database.storage.from("delivery-feedback").upload(storagePath, bytes, { contentType: image.type, upsert: false });
+    let bytes: Buffer;
+    try {
+      bytes = await toReferenceImage(original);
+    } catch {
+      await removeUploadedImages(database, uploadedImages);
+      return NextResponse.json({ error: "Una imagen no se pudo leer. Prueba con otra captura." }, { status: 400 });
+    }
+    const storagePath = `delivery-feedback/${order.id}/${crypto.randomUUID()}.webp`;
+    const { error: uploadError } = await database.storage.from("delivery-feedback").upload(storagePath, bytes, { contentType: REFERENCE_IMAGE_TYPE, cacheControl: REFERENCE_IMAGE_CACHE_CONTROL, upsert: false });
     if (uploadError) {
       await removeUploadedImages(database, uploadedImages);
       return NextResponse.json({ error: "No fue posible guardar una imagen." }, { status: 503 });
     }
-    uploadedImages.push({ storagePath, mimeType: image.type, sizeBytes: image.size });
+    uploadedImages.push({ storagePath, mimeType: REFERENCE_IMAGE_TYPE, sizeBytes: bytes.length });
   }
 
   const { data: feedback, error: feedbackError } = await database
@@ -87,6 +91,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ord
     }
   }
 
+  refreshPublicDeliveryReferences();
   return NextResponse.json({ ok: true });
 }
 
