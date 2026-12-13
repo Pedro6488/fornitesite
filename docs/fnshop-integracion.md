@@ -32,7 +32,7 @@ periodo. El periodo actual empezó el 2026-11-12 y vence el 2026-12-12.
 | Pre-vuelo al abrir «Enviar» | Admin | `gift_check` por objeto | 1 por objeto |
 | «Enviar ahora» | Admin | `gift_send` por objeto | 1 por objeto |
 | «Conciliar» | Admin | `order_history` por objeto dudoso | 1 |
-| offerId vencido en el pre-vuelo | Admin | Fortnite-API (gratis) + `gift_check` si cambió | 0 o 1 |
+| offerId vencido en el pre-vuelo | Admin | `current_offer_id` de nuestra API o, si no viene, Fortnite-API (gratis); `gift_check` si cambió | 0 o 1 |
 | «Verificar key» | Admin | `verify_license` | 0 (nunca cuenta) |
 
 Consumo estimado al volumen actual: ≈ 560 requests al mes (11 %).

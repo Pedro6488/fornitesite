@@ -80,11 +80,18 @@ export function pendingItems(order: DeliveryOrder): readonly DeliveryItem[] {
 /** offerId vigente del objeto en la tienda real, o `null` si ya no está. Lanza si no se pudo consultar. */
 export type CurrentOfferLookup = (item: DeliveryItem) => Promise<string | null>;
 
+/** offerId vigente que anuncia nuestra API en `catalog_out_of_date`; `null` si no lo dice o es el mismo. */
+function announcedOffer(body: Record<string, unknown>, known: string): string | null {
+  const offer = body.current_offer_id;
+  return typeof offer === "string" && offer.startsWith("v2:/") && offer !== known ? offer : null;
+}
+
 export type PreflightItem = Readonly<{ itemId: string; name: string; vbucksPrice: number; offerRefreshed: boolean } & GiftCheckResult>;
 
 /**
  * Pre-vuelo: un gift_check por objeto pendiente. No envía nada ni cambia el pedido.
- * Si la API dice que el offerId venció, se confirma contra la tienda real (Fortnite-API, gratis):
+ * Si la API dice que el offerId venció y anuncia el vigente (`current_offer_id`), se usa ese.
+ * Si no lo anuncia, se confirma contra la tienda real (Fortnite-API, gratis):
  * si hay uno nuevo se guarda y se vuelve a revisar. Solo si de verdad no está se sugiere reembolso.
  */
 export async function preflightOrder(orderId: string, deps: { store: DeliveryStore; fnshop: FnShopCaller; currentOffer: CurrentOfferLookup; actorId: string }): Promise<readonly PreflightItem[]> {
@@ -103,7 +110,8 @@ export async function preflightOrder(orderId: string, deps: { store: DeliverySto
     await deps.fnshop.decide(response.callId, check.eligible ? "eligible" : check.code);
     let offerRefreshed = false;
     if (!check.eligible && check.code === "catalog_out_of_date") {
-      const offer = await deps.currentOffer(item).catch((error: unknown) => {
+      // Nuestra API lee la tienda de Epic: si Epic cambió el código, dice el vigente y ese manda.
+      const offer = announcedOffer(response.body, item.offerId) ?? await deps.currentOffer(item).catch((error: unknown) => {
         console.error("fulfillment.current_offer.failed", { orderId: order.id, itemId: item.id, error });
         return undefined;
       });
@@ -121,7 +129,7 @@ export async function preflightOrder(orderId: string, deps: { store: DeliverySto
           offerRefreshed = true;
         }
         if (!check.eligible && check.code === "catalog_out_of_date") {
-          check = { ...check, message: "El objeto sigue en la tienda de Fortnite, pero la API de envío tiene el catálogo atrasado. No hace falta reembolsar: intenta en unos minutos o entrégalo a mano." };
+          check = { ...check, message: "El objeto sigue en la tienda de Fortnite, pero Epic no reconoce el código de oferta que tenemos. No hace falta reembolsar: búscalo en la tienda del bot o entrégalo a mano." };
         }
       }
     }
