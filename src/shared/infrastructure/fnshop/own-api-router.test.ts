@@ -159,6 +159,25 @@ describe("gifts through our API (OWN_API_GIFTS=on)", () => {
     }
   });
 
+  it("asks FN Shop for gift_check when our catalog is outdated", async () => {
+    const { router: r, fnshop } = router(jsonFetch({ result: false, code: "catalog_out_of_date" }), { result: true, code: "eligible_to_receive_gift" });
+    expect((await r.call("gift_check", send, { trigger: "admin" })).code).toBe("eligible_to_receive_gift");
+    expect(fnshop.calls).toEqual(["gift_check"]);
+  });
+
+  it.each([
+    ["our history has no trace of the order", { result: true, code: "order_history", orders: [] }, 200, true],
+    ["our history knows the order", { result: true, code: "order_history", orders: [{ order_id: "item-1", status: "pending" }] }, 200, false],
+    ["our history even has it as failed", { result: true, code: "order_history", orders: [{ order_id: "item-1", status: "failed" }] }, 200, false],
+    ["our history refuses to answer", { result: false, code: "internal_error" }, 200, false],
+    ["our history is down", { result: false, code: "internal_error" }, 500, false],
+  ])("after catalog_out_of_date on gift_send, when %s", async (_label, history, status, usesFnShop) => {
+    const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith("/order_history") ? history : { result: false, code: "catalog_out_of_date" }), { status: url.endsWith("/order_history") ? status : 200 }));
+    const { router: r, fnshop } = router(fetchImpl, { result: true, code: "gift_sent_successfully" });
+    expect((await r.call("gift_send", send, { trigger: "admin" })).code).toBe(usesFnShop ? "gift_sent_successfully" : "catalog_out_of_date");
+    expect(fnshop.calls).toEqual(usesFnShop ? ["gift_send"] : []);
+  });
+
   it("never resends: no answer, a 5xx or an unexpected error become gift_outcome_unknown", async () => {
     const cases = [
       vi.fn(async () => { throw new Error("socket hang up"); }),

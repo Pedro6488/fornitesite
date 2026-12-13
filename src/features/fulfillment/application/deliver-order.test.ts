@@ -173,25 +173,35 @@ describe("reconcileOrder", () => {
 });
 
 describe("preflightOrder", () => {
-  it("refreshes an expired offerId with shop and checks again", async () => {
+  const outOfDate = { result: false, code: "catalog_out_of_date" };
+
+  it("refreshes an expired offerId from the live shop and checks again", async () => {
     const { store, current } = fakeStore(baseOrder("paid", [item("a")]));
-    const responses: Record<string, unknown>[] = [
-      { result: false, code: "catalog_out_of_date" },
-      { result: true, code: "shop", items: [{ mainId: "main-a", offerId: "offer-new" }] },
-      { result: true, code: "eligible_to_receive_gift", sender_id: "acc1", final_price: 800 },
-    ];
+    const responses: Record<string, unknown>[] = [outOfDate, { result: true, code: "eligible_to_receive_gift", sender_id: "acc1", final_price: 800 }];
     const { caller, calls } = fakeFnShop(() => responses.shift()!);
-    const [result] = await preflightOrder("order-1", { store, fnshop: caller, actorId: "admin" });
-    expect(calls.map((call) => call.action)).toEqual(["gift_check", "shop", "gift_check"]);
-    expect(calls[2].params.offerId).toBe("offer-new");
+    const [result] = await preflightOrder("order-1", { store, fnshop: caller, currentOffer: async () => "offer-new", actorId: "admin" });
+    expect(calls.map((call) => call.action)).toEqual(["gift_check", "gift_check"]);
+    expect(calls[1].params.offerId).toBe("offer-new");
     expect(result).toMatchObject({ eligible: true, offerRefreshed: true, senderId: "acc1" });
     expect(current().items[0].offerId).toBe("offer-new");
+  });
+
+  it.each([
+    ["the item is still in the shop", async () => "offer-a", /sigue en la tienda/],
+    ["the item left the shop", async () => null, /ya no está en la tienda/],
+    ["the shop cannot be read", async () => { throw new Error("down"); }, /no se pudo consultar/],
+  ])("tells the truth about an outdated catalog when %s", async (_label, currentOffer, message) => {
+    const { store } = fakeStore(baseOrder("paid", [item("a")]));
+    const { caller, calls } = fakeFnShop(() => outOfDate);
+    const [result] = await preflightOrder("order-1", { store, fnshop: caller, currentOffer, actorId: "admin" });
+    expect(result).toMatchObject({ eligible: false, offerRefreshed: false, message: expect.stringMatching(message) });
+    expect(calls).toHaveLength(1);
   });
 
   it("explains why an item cannot be sent yet", async () => {
     const { store } = fakeStore(baseOrder("paid", [item("a")]));
     const { caller } = fakeFnShop(() => ({ result: false, code: "not_eligible_to_receive_gift", reasons: { friendship_not_passed: ["acc1"] }, giftable_at: 1794700000 }));
-    const [result] = await preflightOrder("order-1", { store, fnshop: caller, actorId: "admin" });
+    const [result] = await preflightOrder("order-1", { store, fnshop: caller, currentOffer: async () => null, actorId: "admin" });
     expect(result).toMatchObject({ eligible: false, message: "La amistad todavía no cumple las 48 horas." });
   });
 });

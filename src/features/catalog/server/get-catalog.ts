@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { CatalogService } from "../application/catalog-service";
-import type { CatalogProvider } from "../domain/catalog-item";
+import type { CatalogItem, CatalogProvider } from "../domain/catalog-item";
 import { FortniteApiCatalogProvider } from "../infrastructure/fortnite-api-catalog-provider";
 import { SupabasePricingProvider, type CatalogPricingProvider } from "@/features/pricing/infrastructure/supabase-pricing-provider";
 import { getSupabaseAdmin } from "@/shared/infrastructure/supabase/admin";
@@ -21,6 +21,14 @@ function cachedCatalog(provider: CatalogProvider, baseUrl: string): CatalogProvi
     { revalidate: CATALOG_REVALIDATE_SECONDS, tags: ["fortnite-catalog"] }
   );
   return { getCurrentCatalog };
+}
+
+/** Tienda de Fortnite en este momento, sin caché ni precios. Para confirmar una oferta antes de entregar. */
+export async function getLiveShop(): Promise<readonly CatalogItem[]> {
+  const items = await new FortniteApiCatalogProvider(process.env.FORTNITE_API_BASE_URL || DEFAULT_FORTNITE_API_URL).getCurrentCatalog();
+  // Una lista vacía es una falla de la API, no una tienda sin objetos.
+  if (!items.length) throw new Error("Fortnite-API devolvió la tienda vacía.");
+  return items;
 }
 
 type CatalogConfiguration = Readonly<{

@@ -11,7 +11,7 @@ import type { FnShopCallContext, FnShopCaller, FnShopConfig, FnShopResponse } fr
  * - Envíos (`OWN_API_GIFTS=on`): `gift_check` va primero a nuestra API, `gift_send` sale por
  *   nuestra API y `order_history` la consulta primero. Un envío solo pasa a FN Shop cuando nuestra
  *   API prueba que no creó nada (key inválida, plan sin API, sin cuentas, Epic caído antes de
- *   enviar). Sin respuesta, un 5xx o un error inesperado quedan como `gift_outcome_unknown`:
+ *   enviar, o catálogo atrasado sin rastro del pedido en su historial). Sin respuesta, un 5xx o un error inesperado quedan como `gift_outcome_unknown`:
  *   un envío dudoso jamás se repite en otro proveedor.
  *
  * Cada llamada a nuestra API queda en `provider_api_calls` con `provider = 'own'`
@@ -41,6 +41,8 @@ const on = (value: string | undefined) => ["1", "true", "on", "yes"].includes((v
 /** Respuestas de nuestra API que significan «no pude», no «la respuesta es no». */
 const FALLBACK_CODES = new Set([
   "no_sender_accounts", "epic_unavailable", "action_not_supported", "internal_error", "invalid_api_key", "unknown_action",
+  // Nuestro catálogo puede ir atrasado respecto a la tienda: que FN Shop dé la segunda opinión.
+  "catalog_out_of_date",
 ]);
 
 function actions(value: string | undefined, fallback: readonly FnShopAction[]): FnShopAction[] {
@@ -123,6 +125,10 @@ export class OwnApiFirstCaller implements FnShopCaller {
       console.warn("own_api.gift_send.fallback_to_fnshop", { code: own.code, orderItemId: context.orderItemId });
       return this.fnshop.call("gift_send", params, context);
     }
+    if (own.response && own.code === "catalog_out_of_date" && await this.neverSawOrder(params, context)) {
+      console.warn("own_api.gift_send.fallback_to_fnshop", { code: own.code, orderItemId: context.orderItemId });
+      return this.fnshop.call("gift_send", params, context);
+    }
     if (own.response) return own.response;
     // Sin respuesta clara: pudo haberse enviado. Se concilia con order_history, nunca se reenvía.
     return {
@@ -133,6 +139,18 @@ export class OwnApiFirstCaller implements FnShopCaller {
       callId: own.callId ?? null,
       simulated: false,
     };
+  }
+
+  /**
+   * `catalog_out_of_date` es un rechazo, pero antes de enviar por otro proveedor se exige prueba:
+   * nuestro historial responde bien y no tiene nada con este order_id, ni siquiera fallido
+   * (la conciliación se quedaría con ese registro y no preguntaría a FN Shop).
+   */
+  private async neverSawOrder(params: Record<string, string>, context: FnShopCallContext): Promise<boolean> {
+    if (!params.order_id) return false;
+    const history = await this.callOwn("order_history", { order_id: params.order_id }, context, "send");
+    const body = history.response?.body;
+    return body?.result === true && Array.isArray(body.orders) && body.orders.length === 0;
   }
 
   /**

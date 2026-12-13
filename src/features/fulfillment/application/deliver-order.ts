@@ -77,13 +77,17 @@ export function pendingItems(order: DeliveryOrder): readonly DeliveryItem[] {
   return order.items.filter((item) => !item.fulfillment || !LOCKED.includes(item.fulfillment.status));
 }
 
+/** offerId vigente del objeto en la tienda real, o `null` si ya no está. Lanza si no se pudo consultar. */
+export type CurrentOfferLookup = (item: DeliveryItem) => Promise<string | null>;
+
 export type PreflightItem = Readonly<{ itemId: string; name: string; vbucksPrice: number; offerRefreshed: boolean } & GiftCheckResult>;
 
 /**
  * Pre-vuelo: un gift_check por objeto pendiente. No envía nada ni cambia el pedido.
- * Si el offerId venció, busca el vigente con `shop` y vuelve a revisar (2 requests más).
+ * Si la API dice que el offerId venció, se confirma contra la tienda real (Fortnite-API, gratis):
+ * si hay uno nuevo se guarda y se vuelve a revisar. Solo si de verdad no está se sugiere reembolso.
  */
-export async function preflightOrder(orderId: string, deps: { store: DeliveryStore; fnshop: FnShopCaller; actorId: string }): Promise<readonly PreflightItem[]> {
+export async function preflightOrder(orderId: string, deps: { store: DeliveryStore; fnshop: FnShopCaller; currentOffer: CurrentOfferLookup; actorId: string }): Promise<readonly PreflightItem[]> {
   const order = await deps.store.load(orderId);
   if (!order) throw new DeliveryError("Pedido no encontrado.", 404);
   if (![...PAYMENT_CONFIRMABLE, ...SENDABLE].includes(order.status)) throw new DeliveryError("Este pedido no está listo para enviar.", 409);
@@ -99,19 +103,26 @@ export async function preflightOrder(orderId: string, deps: { store: DeliverySto
     await deps.fnshop.decide(response.callId, check.eligible ? "eligible" : check.code);
     let offerRefreshed = false;
     if (!check.eligible && check.code === "catalog_out_of_date") {
-      const shop = await deps.fnshop.call("shop", { search: item.name, giftable: "1", limit: "20" }, context);
-      const items = Array.isArray(shop.body.items) ? shop.body.items as Record<string, unknown>[] : [];
-      const match = items.find((entry) => entry.mainId === item.itemMainId && typeof entry.offerId === "string");
-      await deps.fnshop.decide(shop.callId, match ? "offer_found" : "offer_missing");
-      if (match && match.offerId !== item.offerId) {
-        await deps.store.updateOffer(item.id, String(match.offerId));
-        current = { ...item, offerId: String(match.offerId) };
-        response = await deps.fnshop.call("gift_check", giftParams(order, current, deps.fnshop.config.category), context);
-        check = interpretGiftCheck(response.body);
-        await deps.fnshop.decide(response.callId, check.eligible ? "eligible" : check.code);
-        offerRefreshed = true;
-      } else if (!match) {
+      const offer = await deps.currentOffer(item).catch((error: unknown) => {
+        console.error("fulfillment.current_offer.failed", { orderId: order.id, itemId: item.id, error });
+        return undefined;
+      });
+      if (offer === undefined) {
+        check = { ...check, message: "La API de envío no reconoce la oferta y no se pudo consultar la tienda de Fortnite. Intenta de nuevo en unos minutos." };
+      } else if (offer === null) {
         check = { ...check, message: "El objeto ya no está en la tienda de Fortnite. Ofrece cambio o reembolso." };
+      } else {
+        if (offer !== item.offerId) {
+          await deps.store.updateOffer(item.id, offer);
+          current = { ...item, offerId: offer };
+          response = await deps.fnshop.call("gift_check", giftParams(order, current, deps.fnshop.config.category), context);
+          check = interpretGiftCheck(response.body);
+          await deps.fnshop.decide(response.callId, check.eligible ? "eligible" : check.code);
+          offerRefreshed = true;
+        }
+        if (!check.eligible && check.code === "catalog_out_of_date") {
+          check = { ...check, message: "El objeto sigue en la tienda de Fortnite, pero la API de envío tiene el catálogo atrasado. No hace falta reembolsar: intenta en unos minutos o entrégalo a mano." };
+        }
       }
     }
     results.push({ itemId: item.id, name: item.name, vbucksPrice: item.vbucksPrice, offerRefreshed, ...check });
