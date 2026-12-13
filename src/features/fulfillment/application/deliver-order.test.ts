@@ -186,6 +186,26 @@ describe("preflightOrder", () => {
     expect(current().items[0].offerId).toBe("offer-new");
   });
 
+  it("uses the offerId our API announces, even if Fortnite-API still publishes the old one", async () => {
+    const { store, current } = fakeStore(baseOrder("paid", [item("a")]));
+    const { caller, calls } = fakeFnShop((_action, params) => params.offerId === "v2:/new"
+      ? { result: true, code: "eligible_to_receive_gift", sender_id: "acc1", final_price: 800 }
+      : { ...outOfDate, current_offer_id: "v2:/new" });
+    const [result] = await preflightOrder("order-1", { store, fnshop: caller, currentOffer: async () => "offer-a", actorId: "admin" });
+    expect(result).toMatchObject({ eligible: true, offerRefreshed: true });
+    expect(calls.map((call) => call.action)).toEqual(["gift_check", "gift_check"]);
+    expect(current().items[0].offerId).toBe("v2:/new");
+  });
+
+  it.each([123, "", "not-an-offer", "offer-a"])("ignores an announced offerId that is not usable (%s)", async (announced) => {
+    const { store, current } = fakeStore(baseOrder("paid", [item("a")]));
+    const { caller, calls } = fakeFnShop(() => ({ ...outOfDate, current_offer_id: announced }));
+    const [result] = await preflightOrder("order-1", { store, fnshop: caller, currentOffer: async () => "offer-a", actorId: "admin" });
+    expect(result).toMatchObject({ eligible: false, message: expect.stringMatching(/sigue en la tienda/) });
+    expect(calls).toHaveLength(1);
+    expect(current().items[0].offerId).toBe("offer-a");
+  });
+
   it.each([
     ["the item is still in the shop", async () => "offer-a", /sigue en la tienda/],
     ["the item left the shop", async () => null, /ya no está en la tienda/],
