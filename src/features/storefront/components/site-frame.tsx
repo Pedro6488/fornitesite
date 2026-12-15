@@ -7,6 +7,7 @@ import { IdentitySheet } from "@/features/commerce/components/identity-sheet";
 import { MobileNavigation } from "@/features/commerce/components/mobile-navigation";
 import { RegionProvider } from "@/features/pricing/components/region-provider";
 import { RouteScrollTracker } from "./route-scroll";
+import { ServiceHoursBar } from "./service-hours";
 import { StorefrontFooter } from "./storefront-footer";
 import { StorefrontHeader } from "./storefront-header";
 
@@ -20,6 +21,7 @@ export function SiteFrame({ contactUrl, children }: { contactUrl: string; childr
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return <>{children}</>;
   return <RegionProvider>
     <CommerceStateProvider>
+      <ServiceHoursBar />
       <StorefrontHeader contactUrl={contactUrl} />
       <RouteScrollTracker />
       <main id="main-content">{children}</main>

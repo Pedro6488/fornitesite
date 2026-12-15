@@ -15,6 +15,7 @@ import { useStoreRegion } from "@/features/pricing/components/region-provider";
 import { getSupabaseBrowser } from "@/shared/infrastructure/supabase/browser";
 import { SystemActionBar } from "@/shared/components/system-action-bar";
 import { GamePageHero } from "@/features/storefront/components/game-page-hero";
+import { OutOfHoursNotice } from "@/features/storefront/components/service-hours";
 import { PurchaseSteps } from "./purchase-steps";
 import { resolveCartAvailability } from "../application/cart-availability";
 import { useWallet } from "@/features/wallet/components/use-wallet";
@@ -450,6 +451,8 @@ export function CartCheckoutForm({ items }: { items: readonly CatalogItem[] }) {
                     </small>
                   </div>
                 </div>}
+                {/* Con saldo de pavos el envío es automático: no espera al administrador. */}
+                {!useWalletPayment && <OutOfHoursNotice />}
               </>
             )}
           </section>

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
 import { CartCheckoutForm } from "./cart-checkout-form";
 
@@ -50,6 +50,8 @@ describe("CartCheckoutForm", () => {
       id: "quote-a", currency: "MXN", amountMxnCents: 4000, expiresAt: "2099-01-01T00:00:00Z", lines: [{ itemMainId: "item-a", name: "Objeto vigente", vbucksPrice: 500, amountMxnCents: 4000, walletAllowed: quoteExtras.walletAllowed }],
     } } })));
   });
+
+  afterEach(() => { vi.useRealTimers(); });
 
   async function openContact() {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar precio y continuar" }));
@@ -137,6 +139,23 @@ describe("CartCheckoutForm", () => {
     fireEvent.click(screen.getByRole("radio",{ name:/Mis pavos de la tienda/ }));
     fireEvent.click(screen.getByRole("button",{ name:"Pagar con mis pavos y enviar" }));
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/cart-orders",expect.objectContaining({ body:expect.stringContaining('"paymentSource":"wallet"') })));
+  });
+
+  it("fuera de horario avisa antes de confirmar, menos si paga con su saldo", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-14T02:00:00-06:00") });
+    render(<CartCheckoutForm items={[item]} />); await openContact();
+    expect(screen.getByRole("radio",{ name:/Mis pavos de la tienda/ })).toBeChecked();
+    expect(screen.queryByText("Estamos fuera de horario")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio",{ name:/Transferencia bancaria/ }));
+    expect(screen.getByText("Estamos fuera de horario")).toBeInTheDocument();
+    expect(screen.getByRole("button",{ name:"Confirmar pedido" })).toBeEnabled();
+  });
+
+  it("dentro del horario no muestra la advertencia", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-14T15:00:00-06:00") });
+    render(<CartCheckoutForm items={[item]} />); await openContact();
+    fireEvent.click(screen.getByRole("radio",{ name:/Transferencia bancaria/ }));
+    expect(screen.queryByText("Estamos fuera de horario")).not.toBeInTheDocument();
   });
 
   it("autocompleta el correo y permite editarlo sin trasladarlo a otra sesión", async () => {
