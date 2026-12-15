@@ -1,0 +1,14 @@
+.bar { align-items: center; background: #151a31; color: #f1f4ff; display: flex; font-size: 13px; gap: 10px; justify-content: center; line-height: 1.4; min-height: 38px; padding: 8px clamp(16px, 4vw, 60px); }
+.bar[data-open="true"] { background: #12301f; }
+.bar[data-open="false"] { background: #3a2a0c; }
+.bar p { margin: 0; }
+.bar small { color: #c7cde0; font-size: inherit; white-space: nowrap; }
+.bar > i { background: #8b9aba; border-radius: 50%; flex: none; height: 9px; width: 9px; }
+.bar[data-open="true"] > i { background: #4be19a; }
+.bar[data-open="false"] > i { background: #ffc24b; }
+.notice { align-items: flex-start; background: #2d240f; border: 1px solid #8a6a20; color: #f7f8ff; display: flex; font-size: .85rem; gap: .7rem; line-height: 1.45; padding: .8rem .85rem; }
+.notice svg { color: #ffc24b; flex: none; margin-top: .1rem; }
+.notice p { margin: 0; }
+.notice strong { color: #ffd479; display: block; font-size: .92rem; }
+/* El acceso a la cuenta ocupa toda la pantalla, sin encabezado: tampoco lleva franja. */
+:global(body:has(.account-auth-flow)) .bar { display: none; }
