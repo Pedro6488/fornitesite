@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { PublicationStudio } from "./publication-studio";
 
 const admin = vi.hoisted(() => ({ data: null as unknown, fetch: vi.fn(), reload: vi.fn() }));
@@ -34,6 +34,54 @@ describe("Publicaciones del admin", () => {
     // Al cambiar la selección, la imagen anterior ya no corresponde.
     pick(/^Quitar Birdie/);
     expect(screen.queryByRole("link", { name: "Descargar imagen" })).not.toBeInTheDocument();
+  });
+
+  describe("compartir desde el celular", () => {
+    const share = vi.fn(), writeText = vi.fn();
+    const phone = (coarse: boolean) => {
+      vi.stubGlobal("matchMedia", () => ({ matches: coarse }));
+      Object.assign(navigator, { share, canShare: () => true });
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    };
+    const createImage = async () => {
+      render(<PublicationStudio />);
+      pick(/^Birdie/); pick(/^Crear imagen/);
+      await screen.findByRole("link", { name: "Descargar imagen" });
+    };
+    beforeEach(() => { share.mockResolvedValue(undefined); writeText.mockResolvedValue(undefined); });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      for (const name of ["share", "canShare", "clipboard"]) Reflect.deleteProperty(navigator, name);
+    });
+
+    it("copia el texto con hashtags y comparte la imagen", async () => {
+      phone(true);
+      await createImage();
+      pick(/^Compartir/);
+      await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining("#SigfriedLootBox"));
+      const [file] = share.mock.calls[0][0].files;
+      expect(file).toMatchObject({ type: "image/png", name: expect.stringMatching(/^sigfriedlootbox-.+\.png$/) });
+    });
+
+    it("cerrar el menú no es un error, pero una falla sí se avisa", async () => {
+      phone(true);
+      share.mockRejectedValueOnce(new DOMException("", "AbortError"));
+      await createImage();
+      pick(/^Compartir/);
+      await screen.findByText(/Texto copiado/);
+      await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      share.mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+      pick(/^Compartir/);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Descarga la imagen");
+    });
+
+    it("en computadora solo ofrece descargar", async () => {
+      phone(false);
+      await createImage();
+      expect(screen.queryByRole("button", { name: "Compartir" })).not.toBeInTheDocument();
+    });
   });
 
   it("busca sin acentos y filtra los que se van", () => {

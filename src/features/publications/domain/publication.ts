@@ -82,9 +82,38 @@ export function shortName(name: string): string {
   return name.replace(/\s*\([^)]*\)\s*$/, "").trim() || name;
 }
 
-/** Texto para copiar junto con la imagen. */
+const STORE_HASHTAGS = ["#Fortnite", "#FortniteMexico", "#TiendaFortnite", "#Pavos", "#SigfriedLootBox"];
+/** Secciones de la tienda que no son una marca ni un personaje: como hashtag no dicen nada. */
+const GENERIC_SECTIONS = new Set(["pistas de improvisacion", "gestos emblematicos", "tienda de papeles", "el escuadron de companeros", "casillero candente", "diviertete", "no te preocupes"]);
+const MAX_COLLABORATION_HASHTAGS = 2;
+
+const withoutAccents = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "");
+
+/** «Tortugas Ninja» → «#TortugasNinja»; `null` si no sirve como hashtag. */
+function collaborationHashtag(name: string | null | undefined): string | null {
+  const plain = withoutAccents(name ?? "").trim();
+  if (!plain || GENERIC_SECTIONS.has(plain.toLowerCase()) || /^lote\b/i.test(plain)) return null;
+  const tag = plain.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join("");
+  return /\p{L}/u.test(tag) ? `#${tag}` : null;
+}
+
+/** Los de la tienda más las colaboraciones con más objetos elegidos. */
+export function publicationHashtags(items: readonly CatalogItem[]): string[] {
+  const count = new Map<string, number>();
+  for (const item of items) {
+    const tag = collaborationHashtag(item.collaboration);
+    if (tag) count.set(tag, (count.get(tag) ?? 0) + 1);
+  }
+  const collaborations = [...count].toSorted((left, right) => right[1] - left[1]).slice(0, MAX_COLLABORATION_HASHTAGS).map(([tag]) => tag);
+  return [...new Set([...STORE_HASHTAGS, ...collaborations])];
+}
+
+/** Texto para copiar junto con la imagen, con los hashtags al final. */
 export function publicationText(design: PublicationDesign, items: readonly CatalogItem[], now: Date): string {
-  if (!items.length) return "";
+  return items.length ? `${publicationMessage(design, items, now)}\n\n${publicationHashtags(items).join(" ")}` : "";
+}
+
+function publicationMessage(design: PublicationDesign, items: readonly CatalogItem[], now: Date): string {
   const prices = items.map((item) => `${shortName(item.name)}: ${formatMxn(item.priceMxn ?? 0)}`).join("\n");
   const one = items.length === 1;
   if (design === "featured") {

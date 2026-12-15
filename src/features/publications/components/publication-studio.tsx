@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, Check, Copy, Download, ImagePlus, RefreshCw, Search, Sparkles, X } from "lucide-react";
+import { ArrowDown, Check, Copy, Download, ImagePlus, RefreshCw, Search, Share2, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
 import { AdminPageHeader } from "@/features/admin/components/admin-shell";
@@ -21,7 +21,12 @@ type Filter = keyof typeof FILTERS;
 const plain = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-MX");
 
 /** La imagen se queda ligada a la selección con la que se creó: si cambia, deja de ofrecerse. */
-type Result = { key: string; url: string; fileName: string };
+type Result = { key: string; url: string; file: File; canShare: boolean };
+
+/** El menú para compartir sirve en el celular, donde están las apps; en computadora basta con descargar. */
+function canShareFile(file: File): boolean {
+  return typeof navigator.canShare === "function" && navigator.canShare({ files: [file] }) && window.matchMedia("(pointer: coarse)").matches;
+}
 
 export function PublicationStudio() {
   const { data, error: catalogError, loading, reload } = useAdminData<{ data: CatalogItem[] }>("/api/catalog");
@@ -87,8 +92,9 @@ export function PublicationStudio() {
     setBusy(true); changed();
     try {
       const response = await adminFetch("/api/admin/publications/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design, itemIds: selected.map((item) => item.mainId) }) });
-      const url = URL.createObjectURL(await response.blob());
-      setResult({ key, url, fileName: `sigfriedlootbox-${new Date().toLocaleDateString("en-CA")}-${plain(PUBLICATION_DESIGNS[design].label).replace(/\s+/g, "-")}.png` });
+      const fileName = `sigfriedlootbox-${new Date().toLocaleDateString("en-CA")}-${plain(PUBLICATION_DESIGNS[design].label).replace(/\s+/g, "-")}.png`;
+      const file = new File([await response.blob()], fileName, { type: "image/png" });
+      setResult({ key, url: URL.createObjectURL(file), file, canShare: canShareFile(file) });
     } catch (cause) { setError(cause instanceof Error ? cause.message : "No fue posible crear la imagen."); }
     finally { setBusy(false); }
   }
@@ -96,6 +102,18 @@ export function PublicationStudio() {
   async function copy() {
     try { await navigator.clipboard.writeText(text); setNotice("Texto copiado."); }
     catch { setNotice("Tu navegador no permitió copiar. Selecciona el texto y cópialo a mano."); }
+  }
+
+  /** Facebook no acepta texto escrito por otra app: se copia antes de abrir el menú para que solo haya que pegarlo. */
+  async function share(file: File) {
+    changed();
+    const copied = await navigator.clipboard.writeText(text).then(() => true, () => false);
+    setNotice(copied ? "Texto copiado. Pégalo en tu publicación." : "No se pudo copiar el texto. Cópialo a mano antes de publicar.");
+    try { await navigator.share({ files: [file] }); }
+    catch (cause) {
+      // Cerrar el menú sin elegir una app no es un error.
+      if ((cause as { name?: string } | null)?.name !== "AbortError") setError("No se pudo abrir el menú para compartir. Descarga la imagen y súbela desde Facebook.");
+    }
   }
 
   return <div className="ac-stack">
@@ -150,10 +168,13 @@ export function PublicationStudio() {
         </div>
         {error && <p className="ac-notice is-error" role="alert">{error}</p>}
         {image
-          ? <a className={`ac-primary ${styles.download}`} href={image.url} download={image.fileName}><Download aria-hidden="true" size={17} />Descargar imagen</a>
+          ? <>
+            {image.canShare && <button type="button" className="ac-primary" onClick={() => void share(image.file)}><Share2 aria-hidden="true" size={17} />Compartir</button>}
+            <a className={image.canShare ? "ac-secondary" : `ac-primary ${styles.download}`} href={image.url} download={image.file.name}><Download aria-hidden="true" size={17} />Descargar imagen</a>
+          </>
           : <button type="button" className="ac-primary" disabled={busy || Boolean(problem)} onClick={() => void create()}><ImagePlus aria-hidden="true" size={17} />{busy ? "Creando…" : "Crear imagen"}</button>}
         {selected.length > 0 && <>
-          <label className={styles.text}>Texto de la publicación<textarea rows={9} value={text} onChange={(event) => setDraft({ key, value: event.target.value })} /></label>
+          <label className={styles.text}>Texto de la publicación<textarea rows={12} value={text} onChange={(event) => setDraft({ key, value: event.target.value })} /></label>
           <button type="button" className="ac-secondary" onClick={() => void copy()}><Copy aria-hidden="true" size={16} />Copiar texto</button>
         </>}
         <p className={styles.notice} role="status">{notice}</p>
