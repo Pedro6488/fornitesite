@@ -5,17 +5,22 @@ import { getSupabaseBrowser } from "@/shared/infrastructure/supabase/browser";
 
 export type AdminRequest = <T = Record<string, unknown>>(url: string, init?: RequestInit) => Promise<T>;
 
-/** Llama a una ruta `/api/admin/*` con la sesión del administrador. */
-export function useAdminRequest(): AdminRequest {
+/** Llama a una ruta `/api/admin/*` con la sesión del administrador. Si falla, lanza el mensaje de la ruta. */
+export function useAdminFetch(): (url: string, init?: RequestInit) => Promise<Response> {
   const supabase = useMemo(() => getSupabaseBrowser(), []);
-  return useCallback(async <T,>(url: string, init?: RequestInit) => {
+  return useCallback(async (url: string, init?: RequestInit) => {
     const session = (await supabase?.auth.getSession())?.data.session;
     if (!session) throw new Error("La sesión de administrador expiró. Vuelve a iniciar sesión.");
     const response = await fetch(url, { cache: "no-store", ...init, headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${session.access_token}` } });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error ?? "No fue posible completar la operación.");
-    return body as T;
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? "No fue posible completar la operación.");
+    return response;
   }, [supabase]);
+}
+
+/** Lo mismo, para las rutas que responden JSON. */
+export function useAdminRequest(): AdminRequest {
+  const adminFetch = useAdminFetch();
+  return useCallback(async <T,>(url: string, init?: RequestInit) => await (await adminFetch(url, init)).json().catch(() => ({})) as T, [adminFetch]);
 }
 
 /**

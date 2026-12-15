@@ -1,0 +1,163 @@
+"use client";
+
+import { ArrowDown, Check, Copy, Download, ImagePlus, RefreshCw, Search, Sparkles, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
+import { AdminPageHeader } from "@/features/admin/components/admin-shell";
+import { useAdminData, useAdminFetch } from "@/features/admin/components/use-admin-request";
+import { PUBLICATION_DESIGNS, formatMxn, isNewItem, isPublishable, leavesWithinDay, publicationProblem, publicationText, suggestItems, vbucksSaved, type PublicationDesign } from "../domain/publication";
+import styles from "./publication-studio.module.css";
+
+const PAGE = 48;
+
+const FILTERS = {
+  all: { label: "Todo", match: () => true },
+  new: { label: "Nuevo", match: isNewItem },
+  leaving: { label: "Se va pronto", match: leavesWithinDay },
+  saving: { label: "Con ahorro", match: (item: CatalogItem) => vbucksSaved(item) > 0 },
+} satisfies Record<string, { label: string; match: (item: CatalogItem, now: Date) => boolean }>;
+type Filter = keyof typeof FILTERS;
+
+const plain = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es-MX");
+
+/** La imagen se queda ligada a la selección con la que se creó: si cambia, deja de ofrecerse. */
+type Result = { key: string; url: string; fileName: string };
+
+export function PublicationStudio() {
+  const { data, error: catalogError, loading, reload } = useAdminData<{ data: CatalogItem[] }>("/api/catalog");
+  const adminFetch = useAdminFetch();
+  const [now, setNow] = useState(() => new Date());
+  const [design, setDesign] = useState<PublicationDesign>("shop");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const [draft, setDraft] = useState<{ key: string; value: string } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => () => { if (result) URL.revokeObjectURL(result.url); }, [result]);
+
+  const items = useMemo(() => (data?.data ?? []).filter((item) => isPublishable(item, now)), [data, now]);
+  const selected = useMemo(() => selectedIds.flatMap((id) => items.find((item) => item.mainId === id) ?? []), [items, selectedIds]);
+  const visible = useMemo(() => {
+    const words = plain(query).split(/\s+/).filter(Boolean);
+    return items.filter((item) => {
+      if (!FILTERS[filter].match(item, now)) return false;
+      const text = plain(`${item.name} ${item.type} ${item.collaboration ?? ""}`);
+      return words.every((word) => text.includes(word));
+    });
+  }, [filter, items, now, query]);
+
+  const { max } = PUBLICATION_DESIGNS[design];
+  const key = `${design}:${selected.map((item) => item.mainId).join("|")}`;
+  const problem = publicationProblem(design, selected, now);
+  const text = draft?.key === key ? draft.value : publicationText(design, selected, now);
+  const image = result?.key === key ? result : null;
+
+  function changed() { setError(null); setNotice(null); }
+
+  function chooseDesign(next: PublicationDesign) {
+    setDesign(next);
+    setSelectedIds((ids) => ids.slice(0, PUBLICATION_DESIGNS[next].max));
+    changed();
+  }
+
+  function toggle(id: string) {
+    setSelectedIds((ids) => ids.includes(id) ? ids.filter((entry) => entry !== id) : max === 1 ? [id] : ids.length < max ? [...ids, id] : ids);
+    changed();
+  }
+
+  function suggest() {
+    const suggestion = suggestItems(design, items, now);
+    setSelectedIds(suggestion.map((item) => item.mainId));
+    changed();
+    if (!suggestion.length) setNotice("Hoy no hay objetos que encajen con este diseño. Elígelos tú de la lista.");
+  }
+
+  async function refresh() {
+    await reload();
+    setNow(new Date());
+    changed();
+  }
+
+  async function create() {
+    setBusy(true); changed();
+    try {
+      const response = await adminFetch("/api/admin/publications/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design, itemIds: selected.map((item) => item.mainId) }) });
+      const url = URL.createObjectURL(await response.blob());
+      setResult({ key, url, fileName: `sigfriedlootbox-${new Date().toLocaleDateString("en-CA")}-${plain(PUBLICATION_DESIGNS[design].label).replace(/\s+/g, "-")}.png` });
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "No fue posible crear la imagen."); }
+    finally { setBusy(false); }
+  }
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(text); setNotice("Texto copiado."); }
+    catch { setNotice("Tu navegador no permitió copiar. Selecciona el texto y cópialo a mano."); }
+  }
+
+  return <div className="ac-stack">
+    <AdminPageHeader title="Publicaciones" lead="Elige objetos de la tienda y descarga la imagen lista para tus redes."
+      actions={<button type="button" className="ac-ghost" disabled={loading} onClick={() => void refresh()}><RefreshCw aria-hidden="true" size={15} />{loading ? "Actualizando…" : "Actualizar catálogo"}</button>} />
+    {catalogError && <p className="ac-notice is-error" role="alert">{catalogError}</p>}
+
+    <div className={styles.studio}>
+      <section className={styles.picker} aria-labelledby="publication-items">
+        <div className={styles.designs} role="group" aria-label="Diseño">
+          {(Object.keys(PUBLICATION_DESIGNS) as PublicationDesign[]).map((value) => <button key={value} type="button" aria-pressed={design === value} onClick={() => chooseDesign(value)}>
+            <strong>{PUBLICATION_DESIGNS[value].label}</strong><small>{PUBLICATION_DESIGNS[value].hint}</small>
+          </button>)}
+        </div>
+        <div className={styles.head}>
+          <h2 id="publication-items">Objetos <span>{selected.length} de {max}</span></h2>
+          <div className="ac-page-actions">
+            <button type="button" className="ac-ghost" disabled={!items.length} onClick={suggest}><Sparkles aria-hidden="true" size={15} />Elegir por mí</button>
+            {selected.length > 0 && <a className={`ac-ghost ${styles.jump}`} href="#tu-publicacion"><ArrowDown aria-hidden="true" size={15} />Ver imagen</a>}
+          </div>
+        </div>
+        {max > 1 && selected.length >= max && <p className={styles.notice}>Ya elegiste el máximo. Quita uno para poder elegir otro.</p>}
+        <label className="ac-search"><Search aria-hidden="true" size={16} /><input type="search" aria-label="Buscar objetos" placeholder="Buscar por nombre, tipo o colección" value={query} onChange={(event) => { setQuery(event.target.value); setShown(PAGE); }} /></label>
+        <div className={`ac-segmented ${styles.filters}`} role="group" aria-label="Filtrar objetos">
+          {(Object.keys(FILTERS) as Filter[]).map((value) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setShown(PAGE); }}>{FILTERS[value].label}</button>)}
+        </div>
+        {!data && loading && <p className="ac-empty" role="status">Cargando el catálogo…</p>}
+        {data && !visible.length && <p className="ac-empty">No hay objetos con esa búsqueda.</p>}
+        <ul className={styles.grid}>
+          {visible.slice(0, shown).map((item) => {
+            const active = selectedIds.includes(item.mainId);
+            return <li key={item.mainId}><button type="button" aria-pressed={active} disabled={!active && max > 1 && selected.length >= max} onClick={() => toggle(item.mainId)}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- Imágenes externas del catálogo, sin optimizar. */}
+              <span className={styles.art}><img src={item.imageUrl ?? ""} alt="" loading="lazy" decoding="async" />{active && <i aria-hidden="true"><Check size={16} /></i>}</span>
+              <strong>{item.name}</strong>
+              <small>{item.type} · {formatMxn(item.priceMxn ?? 0)}</small>
+            </button></li>;
+          })}
+        </ul>
+        {visible.length > shown && <button type="button" className="ac-secondary" onClick={() => setShown((count) => count + PAGE)}>Ver más ({visible.length - shown})</button>}
+      </section>
+
+      <section id="tu-publicacion" className={`ac-card ${styles.result}`} aria-label="Tu publicación">
+        {selected.length > 0 && <ul className={styles.chosen} aria-label="Objetos elegidos">
+          {selected.map((item) => <li key={item.mainId}><button type="button" aria-label={`Quitar ${item.name}`} onClick={() => toggle(item.mainId)}>{item.name}<X aria-hidden="true" size={14} /></button></li>)}
+        </ul>}
+        <div className={styles.preview} aria-busy={busy}>
+          {image
+            // eslint-disable-next-line @next/next/no-img-element -- Es un archivo en memoria.
+            ? <img src={image.url} alt={`Vista previa: ${PUBLICATION_DESIGNS[design].label}, ${selected.map((item) => item.name).join(", ")}`} width={1080} height={1350} />
+            : <p>{busy ? "Creando la imagen…" : problem ?? "Todo listo. Crea la imagen para verla aquí."}</p>}
+        </div>
+        {error && <p className="ac-notice is-error" role="alert">{error}</p>}
+        {image
+          ? <a className={`ac-primary ${styles.download}`} href={image.url} download={image.fileName}><Download aria-hidden="true" size={17} />Descargar imagen</a>
+          : <button type="button" className="ac-primary" disabled={busy || Boolean(problem)} onClick={() => void create()}><ImagePlus aria-hidden="true" size={17} />{busy ? "Creando…" : "Crear imagen"}</button>}
+        {selected.length > 0 && <>
+          <label className={styles.text}>Texto de la publicación<textarea rows={9} value={text} onChange={(event) => setDraft({ key, value: event.target.value })} /></label>
+          <button type="button" className="ac-secondary" onClick={() => void copy()}><Copy aria-hidden="true" size={16} />Copiar texto</button>
+        </>}
+        <p className={styles.notice} role="status">{notice}</p>
+      </section>
+    </div>
+  </div>;
+}
