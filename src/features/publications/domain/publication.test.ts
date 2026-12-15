@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
-import { departureOf, publicationProblem, publicationText, shopHeadline, suggestItems } from "./publication";
+import { departureOf, publicationHashtags, publicationProblem, publicationText, shopHeadline, suggestItems } from "./publication";
 
 /** 15 de diciembre, 8:00 p. m. en México: la tienda cambió a las 6:00 p. m. */
 const now = new Date("2026-12-16T02:00:00Z");
@@ -42,6 +42,14 @@ describe("publicaciones", () => {
     const bundle = item("Lote BLEACH", { type: "Lote", regularPriceVbucks: 7100, finalPriceVbucks: 4000, priceMxn: 300 });
     expect(publicationText("featured", [bundle], now)).toContain("4,000 pavos en lugar de 7,100 por separado.");
     expect(publicationText("featured", [item("A")], now)).not.toContain("en lugar de");
+  });
+
+  it("agrega los hashtags de la tienda y de las colaboraciones elegidas", () => {
+    const own = ["#Fortnite", "#FortniteMexico", "#TiendaFortnite", "#Pavos", "#SigfriedLootBox"];
+    expect(publicationText("shop", [item("Rafael", { collaboration: "Tortugas Ninja" })], now).endsWith(`\n\n${own.join(" ")} #TortugasNinja`)).toBe(true);
+    expect(publicationHashtags(["Marvel", "Kung Fu Panda", "99 Nights in the Forest ", "Kung Fu Panda"].map((collaboration, index) => item(`${index}`, { collaboration })))).toEqual([...own, "#KungFuPanda", "#Marvel"]);
+    expect(publicationHashtags([item("A", { collaboration: "Diviértete" }), item("B", { collaboration: "Lote Casillero de Dakotaz" }), item("C", { collaboration: "2026" }), item("D")])).toEqual(own);
+    expect(publicationText("shop", [], now)).toBe("");
   });
 
   it("sugiere atuendos nuevos sin repetir nombre, y el lote con más ahorro", () => {
