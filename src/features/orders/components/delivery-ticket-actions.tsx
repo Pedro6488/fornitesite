@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ticketMoney } from "../application/ticket-money";
+import { ticketMessage } from "../application/ticket-message";
 import type { OrderStatus } from "../domain/order";
 
 export type TicketOrderItem = { wallet_refunded?: boolean; item_name: string; item_image_url: string | null; vbucks_price: number; quantity: number; unit_amount_mxn_cents: number; unit_amount_usd_cents?: number | null };
@@ -19,19 +20,24 @@ const paidTicketStatuses: readonly OrderStatus[] = ["paid", "ready_to_send", "va
 export function DeliveryTicketActions({ order }: { order: Order }) {
   const [creating, setCreating] = useState<"image" | "pdf" | null>(null);
   const [ticketError, setTicketError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const ready = paidTicketStatuses.includes(order.status);
 
   async function downloadImage() {
     setCreating("image");
     setTicketError(null);
+    setCopied(false);
     try {
       const canvas = await createTicketCanvas(order);
       const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("No fue posible crear la imagen.")), "image/png"));
       const filename = `ticket-pedido-${order.id.slice(0, 8).toUpperCase()}.png`;
       const file = new File([blob], filename, { type: "image/png" });
+      // Algunas apps ignoran el texto cuando reciben una imagen: queda copiado para pegarlo.
+      const text = ticketMessage(order);
+      setCopied(await Promise.resolve().then(() => navigator.clipboard.writeText(text)).then(() => true, () => false));
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         try {
-          await navigator.share({ files: [file], title: `Ticket pedido #${order.id.slice(0, 8).toUpperCase()}` });
+          await navigator.share({ files: [file], text, title: `Ticket pedido #${order.id.slice(0, 8).toUpperCase()}` });
           return;
         } catch (error) {
           if (error instanceof DOMException && error.name === "AbortError") return;
@@ -74,6 +80,7 @@ export function DeliveryTicketActions({ order }: { order: Order }) {
   return <section className="delivery-ticket-actions">
     <div><p className="eyebrow">TICKET PARA EL CLIENTE</p><h3>Comprobante de compra y entrega</h3><p>Incluye el pedido, el importe disponible en su moneda, receptor y todos los objetos que deben entregarse.</p></div>
     <div className="delivery-ticket-buttons"><button type="button" className="ticket-image" disabled={!ready || creating !== null} onClick={() => void downloadImage()}>{creating === "image" ? "Generando imagen…" : "Compartir o descargar imagen"}</button><button type="button" className="ticket-pdf" disabled={!ready || creating !== null} onClick={savePdf}>{creating === "pdf" ? "Abriendo PDF…" : "Guardar como PDF"}</button></div>
+    {copied && <small role="status">El mensaje de agradecimiento quedó copiado. Si no aparece junto con la imagen, pégalo.</small>}
     {ticketError && <small className="notice error">{ticketError}</small>}
     {!ready && <small>El ticket queda disponible cuando el pago esté confirmado.</small>}
   </section>;
