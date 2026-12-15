@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "fnitem.shop" }
     ]
   },
+  // La imagen para redes lee estos archivos del disco al dibujarse; `public` no viaja con las funciones.
+  outputFileTracingIncludes: {
+    "/api/admin/publications/image": ["./public/fonts/barlow-condensed/*.ttf", "./public/games/logofin.png"]
+  },
   poweredByHeader: false
 };
 

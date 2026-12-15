@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ClipboardList, Coins, Ellipsis, ExternalLink, Gift, Hand, Heart, LayoutDashboard, LogOut, Server, ShoppingCart, SlidersHorizontal, Star, Tags, UserRoundCheck, Users, Wallet, Zap, type LucideIcon } from "lucide-react";
+import { ClipboardList, Coins, Ellipsis, ExternalLink, Gift, Hand, Heart, ImagePlus, LayoutDashboard, LogOut, Server, ShoppingCart, SlidersHorizontal, Star, Tags, UserRoundCheck, Users, Wallet, Zap, type LucideIcon } from "lucide-react";
 import { getSupabaseBrowser } from "@/shared/infrastructure/supabase/browser";
 import type { DeliveryMode } from "../application/order-queues";
 import { useAdminData } from "./use-admin-request";
@@ -45,6 +45,7 @@ const STORE: readonly NavItem[] = [
   { href: "/admin/favoritos", label: "Favoritos", icon: Heart },
   { href: "/admin/clientes", label: "Clientes", icon: Users },
   { href: "/admin/referencias", label: "Referencias", icon: Star },
+  { href: "/admin/publicaciones", label: "Publicaciones", icon: ImagePlus },
 ];
 
 const REFRESH_MS = 60_000;

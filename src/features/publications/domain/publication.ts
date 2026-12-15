@@ -1,0 +1,126 @@
+import { canPurchase, type CatalogItem } from "@/features/catalog/domain/catalog-item";
+
+/** Imágenes para las redes de la tienda: el administrador elige objetos y diseño. */
+export type PublicationDesign = "shop" | "leaving" | "featured";
+
+export const PUBLICATION_DESIGNS: Record<PublicationDesign, { label: string; hint: string; max: number }> = {
+  shop: { label: "En la tienda", hint: "De 1 a 6 objetos con su precio.", max: 6 },
+  leaving: { label: "Última oportunidad", hint: "De 1 a 6 objetos que se vayan el mismo día.", max: 6 },
+  featured: { label: "Destacado", hint: "Un solo objeto o lote en grande.", max: 1 },
+};
+
+const DAY_MS = 86_400_000;
+const ZONE = "America/Mexico_City";
+const DAY_KEY = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+const DAY_MONTH = new Intl.DateTimeFormat("es-MX", { timeZone: ZONE, day: "numeric", month: "long" });
+const HOUR_MINUTE = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", minute: "2-digit", hour12: true });
+
+export const formatMxn = (amount: number) => `$${amount.toLocaleString("en-US")}`;
+export const formatVbucks = (amount: number) => amount.toLocaleString("en-US");
+export const dayLabel = (date: Date) => DAY_MONTH.format(date);
+
+/** Fortnite publica la salida como 23:59:59.999 UTC: para el cliente son las 6:00 p. m. en punto. */
+function leavesAt(item: CatalogItem): Date | null {
+  const time = Date.parse(item.availableUntil ?? "");
+  return Number.isFinite(time) ? new Date(Math.ceil(time / 60_000) * 60_000) : null;
+}
+
+/** Entró con el último cambio de tienda. */
+export function isNewItem(item: CatalogItem, now: Date): boolean {
+  const entered = Date.parse(item.shopInDate ?? "");
+  return Number.isFinite(entered) && entered <= now.getTime() && now.getTime() - entered < DAY_MS;
+}
+
+export function leavesWithinDay(item: CatalogItem, now: Date): boolean {
+  const left = (leavesAt(item)?.getTime() ?? 0) - now.getTime();
+  return left > 0 && left <= DAY_MS;
+}
+
+export function vbucksSaved(item: CatalogItem): number {
+  return Math.max(0, item.regularPriceVbucks - item.finalPriceVbucks);
+}
+
+const isBundle = (item: CatalogItem) => item.type === "Lote";
+
+/** Solo se anuncia lo que se puede comprar ahora, con precio y con imagen. */
+export function isPublishable(item: CatalogItem, now: Date): boolean {
+  return canPurchase(item, now.getTime()) && (item.priceMxn ?? 0) > 0 && Boolean(item.imageUrl);
+}
+
+export type Departure = Readonly<{ day: "hoy" | "mañana" | null; date: string; time: string }>;
+
+export function departureOf(item: CatalogItem, now: Date): Departure | null {
+  const at = leavesAt(item);
+  if (!at) return null;
+  const key = DAY_KEY.format(at);
+  const day = key === DAY_KEY.format(now) ? "hoy" : key === DAY_KEY.format(new Date(now.getTime() + DAY_MS)) ? "mañana" : null;
+  return { day, date: dayLabel(at), time: HOUR_MINUTE.format(at).replace(/\s*AM$/i, " a. m.").replace(/\s*PM$/i, " p. m.") };
+}
+
+/** Por qué no se puede crear la imagen con esta selección; `null` si todo está bien. */
+export function publicationProblem(design: PublicationDesign, items: readonly CatalogItem[], now: Date): string | null {
+  const { max } = PUBLICATION_DESIGNS[design];
+  if (!items.length) return "Elige al menos un objeto.";
+  if (items.length > max) return max === 1 ? "Este diseño lleva un solo objeto." : `Este diseño lleva máximo ${max} objetos.`;
+  const unavailable = items.find((item) => !isPublishable(item, now));
+  if (unavailable) return `${unavailable.name} ya no se puede comprar. Quítalo de la selección.`;
+  if (design === "leaving") {
+    const days = new Set(items.map((item) => leavesAt(item)?.getTime() ?? null));
+    if (days.has(null)) return "Alguno de los objetos no tiene fecha de salida.";
+    if (days.size > 1) return "Estos objetos se van en fechas distintas. Elige solo los que se van el mismo día.";
+  }
+  return null;
+}
+
+/** «Nuevo» solo cuando todo lo elegido entró con el último cambio de tienda. */
+export function shopHeadline(items: readonly CatalogItem[], now: Date): "Nuevo" | "Hoy" {
+  return items.every((item) => isNewItem(item, now)) ? "Nuevo" : "Hoy";
+}
+
+/** El nombre sin la aclaración entre paréntesis del catálogo: «White Widow (a pluma y tinta)». */
+export function shortName(name: string): string {
+  return name.replace(/\s*\([^)]*\)\s*$/, "").trim() || name;
+}
+
+/** Texto para copiar junto con la imagen. */
+export function publicationText(design: PublicationDesign, items: readonly CatalogItem[], now: Date): string {
+  if (!items.length) return "";
+  const prices = items.map((item) => `${shortName(item.name)}: ${formatMxn(item.priceMxn ?? 0)}`).join("\n");
+  const one = items.length === 1;
+  if (design === "featured") {
+    const [item] = items;
+    const saved = vbucksSaved(item);
+    const until = departureOf(item, now);
+    return [
+      `⭐ ${shortName(item.name)} por ${formatMxn(item.priceMxn ?? 0)} MXN`,
+      saved ? `${formatVbucks(item.finalPriceVbucks)} pavos en lugar de ${formatVbucks(item.regularPriceVbucks)} por separado.` : null,
+      `${until ? `Disponible hasta el ${until.date}. ` : ""}Pídelo en sigfriedlootbox.com`,
+    ].filter(Boolean).join("\n\n");
+  }
+  if (design === "leaving") {
+    const until = departureOf(items[0], now);
+    const when = until ? `${until.day?.toUpperCase() ?? `el ${until.date}`} a las ${until.time} (hora de México)` : "pronto";
+    return `⏳ ${one ? "Se va" : "Se van"} ${when}\n\n${prices}\n\n${one ? "Pídelo" : "Pídelos"} antes en sigfriedlootbox.com`;
+  }
+  const opening = shopHeadline(items, now) === "Nuevo" ? "🔥 Nuevo en la tienda" : "🔥 Hoy en la tienda";
+  return `${opening}\n\n${prices}\n\n${one ? "Pídelo" : "¿Cuál te llevas? Pídelo"} en sigfriedlootbox.com`;
+}
+
+/** Selección automática: lo más vistoso primero (lotes y atuendos), sin dos objetos con el mismo nombre. */
+export function suggestItems(design: PublicationDesign, items: readonly CatalogItem[], now: Date): CatalogItem[] {
+  const usable = items.filter((item) => isPublishable(item, now) && (isBundle(item) || item.type === "Atuendo"));
+  const byPrice = (left: CatalogItem, right: CatalogItem) => right.finalPriceVbucks - left.finalPriceVbucks;
+  if (design === "featured") {
+    const bundles = usable.filter((item) => vbucksSaved(item) > 0);
+    const recent = bundles.filter((item) => isNewItem(item, now));
+    return (recent.length ? recent : bundles).toSorted((left, right) => vbucksSaved(right) - vbucksSaved(left)).slice(0, 1);
+  }
+  const pool = design === "leaving" ? usable.filter((item) => leavesWithinDay(item, now)) : usable.filter((item) => isNewItem(item, now) && !isBundle(item));
+  const names = new Set<string>();
+  return pool.toSorted(byPrice).filter((item) => {
+    const name = shortName(item.name);
+    if (names.has(name)) return false;
+    names.add(name);
+    return true;
+  }).slice(0, design === "leaving" ? 5 : 6);
+}
