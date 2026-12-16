@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, Check, Copy, Download, ImagePlus, RefreshCw, Search, Share2, Sparkles, X } from "lucide-react";
+import { ArrowDown, Check, Copy, Download, ExternalLink, ImagePlus, RefreshCw, Search, Send, Share2, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
 import { AdminPageHeader } from "@/features/admin/components/admin-shell";
@@ -31,6 +31,7 @@ function canShareFile(file: File): boolean {
 
 export function PublicationStudio() {
   const { data, error: catalogError, loading, reload } = useAdminData<{ data: CatalogItem[] }>("/api/catalog");
+  const { data: facebook } = useAdminData<{ page: string | null; problem: string | null }>("/api/admin/publications/facebook");
   const adminFetch = useAdminFetch();
   const [now, setNow] = useState(() => new Date());
   const [design, setDesign] = useState<PublicationDesign>("shop");
@@ -42,6 +43,9 @@ export function PublicationStudio() {
   const [draft, setDraft] = useState<{ key: string; value: string } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [published, setPublished] = useState<{ key: string; url: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -66,7 +70,7 @@ export function PublicationStudio() {
   const text = draft?.key === selection ? draft.value : publicationText(design, selected, now);
   const image = result?.key === key ? result : null;
 
-  function changed() { setError(null); setNotice(null); }
+  function changed() { setError(null); setNotice(null); setConfirming(false); }
 
   function chooseDesign(next: PublicationDesign) {
     setDesign(next);
@@ -121,6 +125,21 @@ export function PublicationStudio() {
       if ((cause as { name?: string } | null)?.name !== "AbortError") setError("No se pudo abrir el menú para compartir. Descarga la imagen y súbela desde Facebook.");
     }
   }
+
+  async function publish() {
+    changed(); setPublishing(true);
+    try {
+      const response = await adminFetch("/api/admin/publications/facebook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design, style, itemIds: selected.map((item) => item.mainId), text }) });
+      setPublished({ key, url: (await response.json() as { url: string }).url });
+      setNotice("Publicado en Facebook.");
+    } catch (cause) {
+      // Sin respuesta del panel no se sabe si alcanzó a salir.
+      setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : "Se perdió la conexión. Revisa tu página de Facebook antes de intentar otra vez, para no repetir la publicación.");
+    } finally { setPublishing(false); }
+  }
+
+  const page = facebook?.page;
+  const postUrl = published?.key === key ? published.url : null;
 
   return <div className="ac-stack">
     <AdminPageHeader title="Publicaciones" lead="Elige objetos de la tienda y descarga la imagen lista para tus redes."
@@ -179,8 +198,18 @@ export function PublicationStudio() {
         {error && <p className="ac-notice is-error" role="alert">{error}</p>}
         {image
           ? <>
-            {image.canShare && <button type="button" className="ac-primary" onClick={() => void share(image.file)}><Share2 aria-hidden="true" size={17} />Compartir</button>}
-            <a className={image.canShare ? "ac-secondary" : `ac-primary ${styles.download}`} href={image.url} download={image.file.name}><Download aria-hidden="true" size={17} />Descargar imagen</a>
+            {facebook?.problem && <p className="ac-notice is-error">{facebook.problem}</p>}
+            {page && (postUrl
+              ? <a className="ac-secondary" href={postUrl} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" size={16} />Ver en Facebook</a>
+              : confirming
+                ? <div className={styles.confirm} role="group" aria-label="Confirmar publicación">
+                  <p>Se publicará ahora en <strong>{page}</strong> con esta imagen y el texto de abajo.</p>
+                  <button type="button" className="ac-primary" disabled={!text.trim()} onClick={() => void publish()}><Send aria-hidden="true" size={16} />Sí, publicar</button>
+                  <button type="button" className="ac-secondary" onClick={() => setConfirming(false)}>Cancelar</button>
+                </div>
+                : <button type="button" className="ac-primary" disabled={publishing} onClick={() => { changed(); setConfirming(true); }}><Send aria-hidden="true" size={17} />{publishing ? "Publicando…" : "Publicar en Facebook"}</button>)}
+            {image.canShare && <button type="button" className={page ? "ac-secondary" : "ac-primary"} onClick={() => void share(image.file)}><Share2 aria-hidden="true" size={17} />Compartir</button>}
+            <a className={image.canShare || page ? "ac-secondary" : `ac-primary ${styles.download}`} href={image.url} download={image.file.name}><Download aria-hidden="true" size={17} />Descargar imagen</a>
           </>
           : <button type="button" className="ac-primary" disabled={busy || Boolean(problem)} onClick={() => void create()}><ImagePlus aria-hidden="true" size={17} />{busy ? "Creando…" : "Crear imagen"}</button>}
         {selected.length > 0 && <>
