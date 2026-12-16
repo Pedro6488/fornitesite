@@ -2,9 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { PublicationStudio } from "./publication-studio";
 
-const admin = vi.hoisted(() => ({ data: null as unknown, fetch: vi.fn(), reload: vi.fn() }));
+const admin = vi.hoisted(() => ({ data: null as unknown, facebook: null as unknown, fetch: vi.fn(), reload: vi.fn() }));
 vi.mock("@/features/admin/components/use-admin-request", () => ({
-  useAdminData: () => ({ data: admin.data, error: null, loading: false, reload: admin.reload }),
+  useAdminData: (url: string) => ({ data: url.endsWith("/facebook") ? admin.facebook : admin.data, error: null, loading: false, reload: admin.reload }),
   useAdminFetch: () => admin.fetch,
 }));
 vi.mock("@/features/admin/components/admin-shell", () => ({ AdminPageHeader: ({ title }: { title: string }) => <h1>{title}</h1> }));
@@ -16,6 +16,7 @@ const pick = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name
 describe("Publicaciones del admin", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    admin.facebook = { page: null, problem: null };
     admin.data = { data: [item("Birdie"), item("Llamarada"), item("Agotado", { priceMxn: null }), item("Lote Bob", { type: "Lote", regularPriceVbucks: 7800, finalPriceVbucks: 3000, priceMxn: 225, availableUntil: later(5) })] };
     admin.fetch.mockResolvedValue({ blob: async () => new Blob(["png"]) });
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:imagen"), revokeObjectURL: vi.fn() }));
@@ -81,6 +82,41 @@ describe("Publicaciones del admin", () => {
       phone(false);
       await createImage();
       expect(screen.queryByRole("button", { name: "Compartir" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("publicar en Facebook", () => {
+    const createImage = async () => {
+      render(<PublicationStudio />);
+      pick(/^Birdie/); pick(/^Crear imagen/);
+      await screen.findByRole("link", { name: "Descargar imagen" });
+    };
+
+    it("sin página conectada no ofrece el botón", async () => {
+      await createImage();
+      expect(screen.queryByRole("button", { name: /Facebook/ })).not.toBeInTheDocument();
+    });
+
+    it("pide confirmar, publica una sola vez con el texto editado y enlaza la publicación", async () => {
+      admin.facebook = { page: "Sigfried", problem: null };
+      await createImage();
+      fireEvent.change(screen.getByRole("textbox", { name: /Texto de la publicación/ }), { target: { value: "Mi texto" } });
+      pick(/^Publicar en Facebook/);
+      expect(screen.getByRole("group", { name: "Confirmar publicación" })).toHaveTextContent("Sigfried");
+      expect(admin.fetch).toHaveBeenCalledTimes(1);
+      admin.fetch.mockResolvedValue({ json: async () => ({ url: "https://www.facebook.com/1_2" }) });
+      pick(/^Sí, publicar/);
+      expect(await screen.findByRole("link", { name: "Ver en Facebook" })).toHaveAttribute("href", "https://www.facebook.com/1_2");
+      expect(JSON.parse(admin.fetch.mock.calls[1][1].body)).toEqual({ design: "shop", style: "mosaic", itemIds: ["Birdie"], text: "Mi texto" });
+      expect(screen.queryByRole("button", { name: /Facebook/ })).not.toBeInTheDocument();
+    });
+
+    it("si se pierde la conexión pide revisar la página", async () => {
+      admin.facebook = { page: "Sigfried", problem: null };
+      await createImage();
+      admin.fetch.mockRejectedValue(new TypeError("Failed to fetch"));
+      pick(/^Publicar en Facebook/); pick(/^Sí, publicar/);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Revisa tu página");
     });
   });
 

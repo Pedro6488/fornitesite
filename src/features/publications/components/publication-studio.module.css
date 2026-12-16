@@ -27,6 +27,7 @@
 .preview { align-items: center; aspect-ratio: 4 / 5; background: var(--ac-bg); border: 1px dashed var(--ac-line-strong); border-radius: .6rem; color: var(--ac-ink-2); display: flex; justify-content: center; overflow: hidden; text-align: center; }
 .preview img { display: block; height: auto; width: 100%; }
 .preview p { padding: 1.5rem; }
+.confirm { background: var(--ac-surface-2); border: 1px solid var(--ac-line-strong); border-radius: .6rem; display: grid; gap: .6rem; padding: .8rem; }
 .text { display: grid; font-size: .82rem; font-weight: 600; gap: .4rem; }
 .text textarea { background: var(--ac-bg); border: 1px solid var(--ac-line-strong); border-radius: .5rem; color: var(--ac-ink); font: inherit; font-size: 1rem; font-weight: 400; line-height: 1.45; padding: .7rem; resize: vertical; width: 100%; }
 .notice { color: var(--ac-ink-2); min-height: 1.3em; }
