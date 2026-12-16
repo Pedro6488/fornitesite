@@ -5,13 +5,14 @@ import { useEffect, useMemo, useState } from "react";
 import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
 import { AdminPageHeader } from "@/features/admin/components/admin-shell";
 import { useAdminData, useAdminFetch } from "@/features/admin/components/use-admin-request";
-import { PUBLICATION_DESIGNS, formatMxn, isNewItem, isPublishable, leavesWithinDay, publicationProblem, publicationText, suggestItems, vbucksSaved, type PublicationDesign } from "../domain/publication";
+import { PUBLICATION_DESIGNS, PUBLICATION_STYLES, enteredLabel, formatMxn, isNewItem, isPublishable, leavesWithinDay, newestFirst, publicationProblem, publicationText, suggestItems, vbucksSaved, type PublicationDesign, type PublicationStyle } from "../domain/publication";
 import styles from "./publication-studio.module.css";
 
 const PAGE = 48;
 
 const FILTERS = {
   all: { label: "Todo", match: () => true },
+  recent: { label: "Más reciente", match: () => true },
   new: { label: "Nuevo", match: isNewItem },
   leaving: { label: "Se va pronto", match: leavesWithinDay },
   saving: { label: "Con ahorro", match: (item: CatalogItem) => vbucksSaved(item) > 0 },
@@ -33,6 +34,7 @@ export function PublicationStudio() {
   const adminFetch = useAdminFetch();
   const [now, setNow] = useState(() => new Date());
   const [design, setDesign] = useState<PublicationDesign>("shop");
+  const [style, setStyle] = useState<PublicationStyle>("mosaic");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -49,7 +51,7 @@ export function PublicationStudio() {
   const selected = useMemo(() => selectedIds.flatMap((id) => items.find((item) => item.mainId === id) ?? []), [items, selectedIds]);
   const visible = useMemo(() => {
     const words = plain(query).split(/\s+/).filter(Boolean);
-    return items.filter((item) => {
+    return (filter === "recent" ? newestFirst(items) : items).filter((item) => {
       if (!FILTERS[filter].match(item, now)) return false;
       const text = plain(`${item.name} ${item.type} ${item.collaboration ?? ""}`);
       return words.every((word) => text.includes(word));
@@ -57,9 +59,11 @@ export function PublicationStudio() {
   }, [filter, items, now, query]);
 
   const { max } = PUBLICATION_DESIGNS[design];
-  const key = `${design}:${selected.map((item) => item.mainId).join("|")}`;
+  const selection = `${design}:${selected.map((item) => item.mainId).join("|")}`;
+  // El texto no depende del estilo: lo que se edite se conserva al probar otro.
+  const key = `${style}:${selection}`;
   const problem = publicationProblem(design, selected, now);
-  const text = draft?.key === key ? draft.value : publicationText(design, selected, now);
+  const text = draft?.key === selection ? draft.value : publicationText(design, selected, now);
   const image = result?.key === key ? result : null;
 
   function changed() { setError(null); setNotice(null); }
@@ -76,7 +80,9 @@ export function PublicationStudio() {
   }
 
   function suggest() {
-    const suggestion = suggestItems(design, items, now);
+    // Viendo lo más reciente, se sortea solo lo que entró con el último cambio de tienda.
+    const source = filter === "recent" || filter === "new" ? items.filter((item) => isNewItem(item, now)) : items;
+    const suggestion = suggestItems(design, source, now, selectedIds);
     setSelectedIds(suggestion.map((item) => item.mainId));
     changed();
     if (!suggestion.length) setNotice("Hoy no hay objetos que encajen con este diseño. Elígelos tú de la lista.");
@@ -91,7 +97,7 @@ export function PublicationStudio() {
   async function create() {
     setBusy(true); changed();
     try {
-      const response = await adminFetch("/api/admin/publications/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design, itemIds: selected.map((item) => item.mainId) }) });
+      const response = await adminFetch("/api/admin/publications/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design, style, itemIds: selected.map((item) => item.mainId) }) });
       const fileName = `sigfriedlootbox-${new Date().toLocaleDateString("en-CA")}-${plain(PUBLICATION_DESIGNS[design].label).replace(/\s+/g, "-")}.png`;
       const file = new File([await response.blob()], fileName, { type: "image/png" });
       setResult({ key, url: URL.createObjectURL(file), file, canShare: canShareFile(file) });
@@ -150,6 +156,7 @@ export function PublicationStudio() {
               <span className={styles.art}><img src={item.imageUrl ?? ""} alt="" loading="lazy" decoding="async" />{active && <i aria-hidden="true"><Check size={16} /></i>}</span>
               <strong>{item.name}</strong>
               <small>{item.type} · {formatMxn(item.priceMxn ?? 0)}</small>
+              {filter === "recent" && <small>{enteredLabel(item, now)}</small>}
             </button></li>;
           })}
         </ul>
@@ -160,6 +167,9 @@ export function PublicationStudio() {
         {selected.length > 0 && <ul className={styles.chosen} aria-label="Objetos elegidos">
           {selected.map((item) => <li key={item.mainId}><button type="button" aria-label={`Quitar ${item.name}`} onClick={() => toggle(item.mainId)}>{item.name}<X aria-hidden="true" size={14} /></button></li>)}
         </ul>}
+        <div className={`ac-segmented ${styles.filters}`} role="group" aria-label="Estilo de la imagen">
+          {(Object.keys(PUBLICATION_STYLES) as PublicationStyle[]).map((value) => <button key={value} type="button" aria-pressed={style === value} disabled={busy} onClick={() => { setStyle(value); changed(); }}>{PUBLICATION_STYLES[value]}</button>)}
+        </div>
         <div className={styles.preview} aria-busy={busy}>
           {image
             // eslint-disable-next-line @next/next/no-img-element -- Es un archivo en memoria.
@@ -174,7 +184,7 @@ export function PublicationStudio() {
           </>
           : <button type="button" className="ac-primary" disabled={busy || Boolean(problem)} onClick={() => void create()}><ImagePlus aria-hidden="true" size={17} />{busy ? "Creando…" : "Crear imagen"}</button>}
         {selected.length > 0 && <>
-          <label className={styles.text}>Texto de la publicación<textarea rows={12} value={text} onChange={(event) => setDraft({ key, value: event.target.value })} /></label>
+          <label className={styles.text}>Texto de la publicación<textarea rows={12} value={text} onChange={(event) => setDraft({ key: selection, value: event.target.value })} /></label>
           <button type="button" className="ac-secondary" onClick={() => void copy()}><Copy aria-hidden="true" size={16} />Copiar texto</button>
         </>}
         <p className={styles.notice} role="status">{notice}</p>

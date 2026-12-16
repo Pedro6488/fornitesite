@@ -29,7 +29,7 @@ describe("Publicaciones del admin", () => {
     expect(screen.getByRole("textbox", { name: /Texto de la publicación/ })).toHaveTextContent(/Birdie: \$64/);
     pick(/^Crear imagen/);
     expect(await screen.findByRole("link", { name: "Descargar imagen" })).toHaveAttribute("href", "blob:imagen");
-    expect(JSON.parse(admin.fetch.mock.calls[0][1].body)).toEqual({ design: "shop", itemIds: ["Birdie", "Llamarada"] });
+    expect(JSON.parse(admin.fetch.mock.calls[0][1].body)).toEqual({ design: "shop", style: "mosaic", itemIds: ["Birdie", "Llamarada"] });
 
     // Al cambiar la selección, la imagen anterior ya no corresponde.
     pick(/^Quitar Birdie/);
@@ -94,12 +94,37 @@ describe("Publicaciones del admin", () => {
     expect(screen.queryByRole("button", { name: /^Birdie/ })).not.toBeInTheDocument();
   });
 
-  it("«Destacado» lleva un solo objeto y «Elegir por mí» toma el lote con más ahorro", () => {
+  it("«Más reciente» ordena por entrada y «Elegir por mí» toma solo lo nuevo", () => {
+    admin.data = { data: [item("Antiguo", { shopInDate: later(-100) }), item("Recién llegado"), item("De antier", { shopInDate: later(-50) })] };
+    render(<PublicationStudio />);
+    pick(/^Más reciente/);
+    const names = screen.getAllByRole("button", { name: /Atuendo/ }).map((button) => button.querySelector("strong")?.textContent);
+    expect(names).toEqual(["Recién llegado", "De antier", "Antiguo"]);
+    expect(screen.getAllByText(/^Entró/)).toHaveLength(3);
+    pick(/^Elegir por mí/);
+    expect(screen.getByRole("button", { name: /^Recién llegado/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Antiguo/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("«Destacado» lleva un solo objeto y «Elegir por mí» toma un lote con ahorro", () => {
     render(<PublicationStudio />);
     pick(/^Destacado/); pick(/^Elegir por mí/);
     expect(screen.getByRole("button", { name: /^Lote Bob/ })).toHaveAttribute("aria-pressed", "true");
     pick(/^Birdie/);
     expect(screen.getByRole("button", { name: /^Lote Bob/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("al cambiar de estilo pide otra imagen y conserva el texto editado", async () => {
+    render(<PublicationStudio />);
+    pick(/^Birdie/); pick(/^Crear imagen/);
+    await screen.findByRole("link", { name: "Descargar imagen" });
+    fireEvent.change(screen.getByRole("textbox", { name: /Texto de la publicación/ }), { target: { value: "Mi texto" } });
+    pick(/^Stickers/);
+    expect(screen.queryByRole("link", { name: "Descargar imagen" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Texto de la publicación/ })).toHaveValue("Mi texto");
+    pick(/^Crear imagen/);
+    await waitFor(() => expect(admin.fetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(admin.fetch.mock.calls[1][1].body).style).toBe("stickers");
   });
 
   it("muestra el motivo si la imagen no se pudo crear", async () => {

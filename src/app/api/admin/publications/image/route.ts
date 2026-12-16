@@ -10,6 +10,7 @@ export const maxDuration = 60;
 
 const bodySchema = z.object({
   design: z.enum(["shop", "leaving", "featured"]),
+  style: z.enum(["mosaic", "stage", "stickers", "classic"]).default("mosaic"),
   itemIds: z.array(z.string().min(1).max(300)).min(1).max(6),
 });
 
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
   if (!await authorizeStaff(request)) return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Elige un diseño y al menos un objeto." }, { status: 400 });
-  const { design } = parsed.data;
+  const { design, style } = parsed.data;
   const itemIds = [...new Set(parsed.data.itemIds)];
   try {
     const catalog = new Map((await (await getCatalogService()).list()).map((item) => [item.mainId, item]));
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
     const now = new Date();
     const problem = publicationProblem(design, items, now);
     if (problem) return NextResponse.json({ error: problem }, { status: 409 });
-    const image = await drawPublication({ design, items, now, origin: new URL(request.url).origin });
+    const image = await drawPublication({ design, style, items, now, origin: new URL(request.url).origin });
     return new Response(image, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("admin.publications.image.failed", error);
