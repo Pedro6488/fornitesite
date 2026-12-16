@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
-import { departureOf, publicationHashtags, publicationProblem, publicationText, shopHeadline, suggestItems } from "./publication";
+import { departureOf, enteredLabel, newestFirst, publicationHashtags, publicationProblem, publicationText, shopHeadline, suggestItems } from "./publication";
 
 /** 15 de diciembre, 8:00 p. m. en México: la tienda cambió a las 6:00 p. m. */
 const now = new Date("2026-12-16T02:00:00Z");
@@ -52,10 +52,27 @@ describe("publicaciones", () => {
     expect(publicationText("shop", [], now)).toBe("");
   });
 
-  it("sugiere atuendos nuevos sin repetir nombre, y el lote con más ahorro", () => {
+  it("sugiere atuendos sin repetir nombre, y un lote con ahorro para destacar", () => {
     const catalog = [item("A", { finalPriceVbucks: 800 }), item("A (estilo LEGO)"), item("Pico", { type: "Pico" }), item("Viejo", { shopInDate: "2026-12-01T00:00:00Z" }), item("L1", { type: "Lote", regularPriceVbucks: 3000, finalPriceVbucks: 2000 }), item("L2", { type: "Lote", regularPriceVbucks: 7800, finalPriceVbucks: 3000 })];
-    expect(suggestItems("shop", catalog, now).map((entry) => entry.name)).toEqual(["A (estilo LEGO)"]);
-    expect(suggestItems("featured", catalog, now).map((entry) => entry.name)).toEqual(["L2"]);
+    const shop = suggestItems("shop", catalog, now);
+    expect(shop.map((entry) => entry.name.slice(0, 1)).sort()).toEqual(["A", "V"]);
+    expect(suggestItems("featured", catalog, now)[0].type).toBe("Lote");
     expect(suggestItems("leaving", catalog, now)).toEqual([]);
+  });
+
+  it("ordena por lo último que entró y dice qué día fue en México", () => {
+    const catalog = [item("Viejo", { shopInDate: "2026-12-12T00:00:00Z" }), item("Sin fecha", { shopInDate: null }), item("Hoy"), item("Ayer", { shopInDate: "2026-12-15T00:00:00Z" })];
+    expect(newestFirst(catalog).map((entry) => [entry.name, enteredLabel(entry, now)])).toEqual([["Hoy", "Entró hoy"], ["Ayer", "Entró ayer"], ["Viejo", "Entró el 11 de diciembre"], ["Sin fecha", null]]);
+  });
+
+  it("cada sugerencia trae objetos distintos mientras alcancen", () => {
+    const catalog = Array.from({ length: 12 }, (_, index) => item(`Atuendo ${index}`));
+    const first = suggestItems("shop", catalog, now).map((entry) => entry.mainId);
+    const second = suggestItems("shop", catalog, now, first).map((entry) => entry.mainId);
+    expect(new Set([...first, ...second]).size).toBe(12);
+    // Si no alcanzan, completa con los de antes.
+    expect(suggestItems("shop", catalog.slice(0, 8), now, catalog.slice(0, 6).map((entry) => entry.mainId))).toHaveLength(6);
+    const picks = (value: number) => suggestItems("shop", catalog, now, [], () => value).map((entry) => entry.mainId);
+    expect(picks(0)).not.toEqual(picks(0.99));
   });
 });

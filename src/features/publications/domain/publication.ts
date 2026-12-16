@@ -9,6 +9,11 @@ export const PUBLICATION_DESIGNS: Record<PublicationDesign, { label: string; hin
   featured: { label: "Destacado", hint: "Un solo objeto o lote en grande.", max: 1 },
 };
 
+/** Cómo se ve la imagen; sirve para cualquier publicación. */
+export type PublicationStyle = "mosaic" | "stage" | "stickers" | "classic";
+
+export const PUBLICATION_STYLES: Record<PublicationStyle, string> = { mosaic: "Mosaico", stage: "Escenario", stickers: "Stickers", classic: "Clásico" };
+
 const DAY_MS = 86_400_000;
 const ZONE = "America/Mexico_City";
 const DAY_KEY = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -29,6 +34,23 @@ function leavesAt(item: CatalogItem): Date | null {
 export function isNewItem(item: CatalogItem, now: Date): boolean {
   const entered = Date.parse(item.shopInDate ?? "");
   return Number.isFinite(entered) && entered <= now.getTime() && now.getTime() - entered < DAY_MS;
+}
+
+const enteredAt = (item: CatalogItem) => Date.parse(item.shopInDate ?? "") || 0;
+
+/** Lo último que entró a la tienda va primero; lo que no trae fecha, al final. */
+export function newestFirst(items: readonly CatalogItem[]): CatalogItem[] {
+  return items.toSorted((left, right) => enteredAt(right) - enteredAt(left));
+}
+
+/** «Entró hoy», con el día de México: la tienda cambia a las 6:00 p. m. */
+export function enteredLabel(item: CatalogItem, now: Date): string | null {
+  const time = enteredAt(item);
+  if (!time) return null;
+  const key = DAY_KEY.format(time);
+  if (key === DAY_KEY.format(now)) return "Entró hoy";
+  if (key === DAY_KEY.format(new Date(now.getTime() - DAY_MS))) return "Entró ayer";
+  return `Entró el ${DAY_MONTH.format(time)}`;
 }
 
 export function leavesWithinDay(item: CatalogItem, now: Date): boolean {
@@ -135,21 +157,33 @@ function publicationMessage(design: PublicationDesign, items: readonly CatalogIt
   return `${opening}\n\n${prices}\n\n${one ? "Pídelo" : "¿Cuál te llevas? Pídelo"} en sigfriedlootbox.com`;
 }
 
-/** Selección automática: lo más vistoso primero (lotes y atuendos), sin dos objetos con el mismo nombre. */
-export function suggestItems(design: PublicationDesign, items: readonly CatalogItem[], now: Date): CatalogItem[] {
-  const usable = items.filter((item) => isPublishable(item, now) && (isBundle(item) || item.type === "Atuendo"));
-  const byPrice = (left: CatalogItem, right: CatalogItem) => right.finalPriceVbucks - left.finalPriceVbucks;
-  if (design === "featured") {
-    const bundles = usable.filter((item) => vbucksSaved(item) > 0);
-    const recent = bundles.filter((item) => isNewItem(item, now));
-    return (recent.length ? recent : bundles).toSorted((left, right) => vbucksSaved(right) - vbucksSaved(left)).slice(0, 1);
+/** Orden al azar sin sesgo (Fisher-Yates). */
+function shuffled<T>(values: readonly T[], random: () => number): T[] {
+  const result = [...values];
+  for (let last = result.length - 1; last > 0; last -= 1) {
+    const other = Math.floor(random() * (last + 1));
+    [result[last], result[other]] = [result[other], result[last]];
   }
-  const pool = design === "leaving" ? usable.filter((item) => leavesWithinDay(item, now)) : usable.filter((item) => isNewItem(item, now) && !isBundle(item));
+  return result;
+}
+
+/**
+ * Selección al azar entre lo más vistoso (atuendos y lotes), sin dos objetos con el mismo nombre.
+ * Lo que salió la vez anterior (`previous`) solo se repite si no alcanzan los demás.
+ */
+export function suggestItems(design: PublicationDesign, items: readonly CatalogItem[], now: Date, previous: readonly string[] = [], random: () => number = Math.random): CatalogItem[] {
+  const usable = items.filter((item) => isPublishable(item, now) && (design !== "leaving" || leavesWithinDay(item, now)));
+  const outfits = usable.filter((item) => item.type === "Atuendo");
+  const bundles = usable.filter((item) => isBundle(item) && vbucksSaved(item) > 0);
+  const preferred = design === "featured" ? [bundles, outfits] : design === "leaving" ? [[...outfits, ...bundles]] : [outfits, bundles];
+  const pool = preferred.find((group) => group.length) ?? usable;
+  const order = shuffled(pool, random);
+  const used = new Set(previous);
   const names = new Set<string>();
-  return pool.toSorted(byPrice).filter((item) => {
+  return [...order.filter((item) => !used.has(item.mainId)), ...order.filter((item) => used.has(item.mainId))].filter((item) => {
     const name = shortName(item.name);
     if (names.has(name)) return false;
     names.add(name);
     return true;
-  }).slice(0, design === "leaving" ? 5 : 6);
+  }).slice(0, PUBLICATION_DESIGNS[design].max);
 }

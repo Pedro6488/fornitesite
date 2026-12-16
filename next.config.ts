@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
   },
   // La imagen para redes lee estos archivos del disco al dibujarse; `public` no viaja con las funciones.
   outputFileTracingIncludes: {
-    "/api/admin/publications/image": ["./public/fonts/barlow-condensed/*.ttf", "./public/games/logofin.png"]
+    "/api/admin/publications/image": ["./public/fonts/barlow-condensed/*.ttf", "./public/fonts/lilita-one/*.ttf", "./public/games/logofin.png"]
   },
   poweredByHeader: false
 };

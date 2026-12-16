@@ -19,7 +19,7 @@ describe("imagen para redes", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     auth.authorizeStaff.mockResolvedValue({ role: "admin" });
-    catalog.list.mockResolvedValue([item("a"), item("b"), item("c", { priceMxn: null }), item("d", { imageUrl: "https://example.com/d.png" })]);
+    catalog.list.mockResolvedValue([item("a"), item("b"), item("c", { priceMxn: null }), item("d", { imageUrl: "https://example.com/d.png" }), item("e", { name: "Ñandú de la montaña (EE. UU.)" }), item("f", { type: "Lote", regularPriceVbucks: 3000 })]);
     const figure = await sharp({ create: { width: 60, height: 120, channels: 4, background: "#e33" } }).extend({ top: 20, bottom: 20, left: 70, right: 70, background: "#0000" }).png().toBuffer();
     // La librería que dibuja también usa fetch para cargar sus propios archivos.
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => new URL(url).hostname === "fortnite-api.com" ? new Response(new Uint8Array(figure)) : realFetch(url, init)));
@@ -33,6 +33,7 @@ describe("imagen para redes", () => {
 
   it("rechaza diseños desconocidos, objetos que ya no están y objetos sin precio", async () => {
     expect((await post({ design: "otro", itemIds: ["a"] })).status).toBe(400);
+    expect((await post({ design: "shop", style: "otro", itemIds: ["a"] })).status).toBe(400);
     expect((await post({ design: "shop", itemIds: [] })).status).toBe(400);
     expect((await post({ design: "shop", itemIds: ["a", "z"] })).status).toBe(409);
     expect((await post({ design: "shop", itemIds: ["c"] })).status).toBe(409);
@@ -45,8 +46,9 @@ describe("imagen para redes", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it.each([["shop", ["a", "b"]], ["leaving", ["a"]], ["featured", ["b"]]])("dibuja %s en 1080 × 1350", async (design, itemIds) => {
-    const response = await post({ design, itemIds });
+  const styles = ["mosaic", "stage", "stickers", "classic"];
+  it.each(styles.flatMap((style) => [["shop", style, ["a", "b", "e", "f"]], ["leaving", style, ["a"]], ["featured", style, ["b"]]] as const))("dibuja %s en estilo %s en 1080 × 1350", async (design, style, itemIds) => {
+    const response = await post({ design, style, itemIds });
     expect(response.status).toBe(200);
     expect(await sharp(Buffer.from(await response.arrayBuffer())).metadata()).toMatchObject({ format: "png", width: 1080, height: 1350 });
   }, 30_000);
