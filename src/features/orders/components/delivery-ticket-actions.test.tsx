@@ -7,7 +7,9 @@ const share = vi.fn(), writeText = vi.fn();
 
 describe("compartir el ticket", () => {
   beforeEach(() => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({}, { get: () => () => undefined, set: () => true }) as never);
+    // Lienzo falso que acepta cualquier dibujo: degradados y medidas de texto devuelven algo usable.
+    const fake: object = new Proxy({}, { get: (_, key) => key === "measureText" ? () => ({ width: 10 }) : () => fake, set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(fake as never);
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["png"])));
     share.mockReset().mockResolvedValue(undefined);
     writeText.mockReset().mockResolvedValue(undefined);

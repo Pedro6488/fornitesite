@@ -11,7 +11,7 @@ import { AdminPageHeader, useDeliveryMode } from "./admin-shell";
 import { OrderActionNotice, useOrderActions } from "./order-actions";
 import { useAdminData } from "./use-admin-request";
 
-type OrderItem = { id: string; item_main_id: string; item_name: string; item_image_url: string | null; vbucks_price: number; quantity: number; unit_amount_mxn_cents: number; unit_amount_usd_cents?: number | null; wallet_refunded?: boolean };
+type OrderItem = { id: string; item_main_id: string; item_name: string; item_image_url: string | null; vbucks_price: number; quantity: number; unit_amount_mxn_cents: number; unit_amount_usd_cents?: number | null; wallet_refunded?: boolean; item_rarity?: string | null };
 type Fulfillment = {
   order_item_id: string | null; status: "queued" | "sending" | "sent" | "unknown" | "failed" | "delivered"; result_code: string | null;
   last_error: string | null; track_id: string | null; sender_name: string | null; final_price_vbucks: number | null; finished_at: string | null;
