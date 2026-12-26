@@ -94,9 +94,9 @@ export function IdentityReviewQueue() {
     notesMinLength: 10,
     tone: "warning" as const,
   } : pendingReview.status === "waiting" ? {
-    title: "Enviar solicitud e iniciar 48 horas",
+    title: "¿Ya enviaste la solicitud?",
     description: `Confirma que enviaste la solicitud a ${pendingReview.validation.display_name}. La espera iniciará ahora y no se reiniciará si repites la operación.`,
-    confirmLabel: "Enviar solicitud",
+    confirmLabel: "Ya la envié",
     notesLabel: "Nota interna (opcional)",
     notesPlaceholder: "Agrega una nota para el equipo si es necesaria.",
     notesRequired: false,
@@ -156,7 +156,7 @@ function IdentityReviewCard({ validation, updating, onReview }: { validation: Id
     </dl>
     {validation.review_note && <p className="identity-review-note">{validation.review_note}</p>}
     {isIdentityReviewPending(validation.status) && <div className="identity-review-actions">
-      {(validation.status === "manual_review" || validation.status === "pending_friendship") && <button className="identity-review-action send" disabled={updating} onClick={() => onReview(validation, "waiting")}>{updating ? "Guardando…" : "Enviar solicitud e iniciar 48 h"}</button>}
+      {(validation.status === "manual_review" || validation.status === "pending_friendship") && <button className="identity-review-action send" disabled={updating} onClick={() => onReview(validation, "waiting")}>{updating ? "Guardando…" : "Ya la envié: iniciar 48 h"}</button>}
       {validation.status === "manual_review" && <button className="identity-review-action override" disabled={updating} onClick={() => onReview(validation, "ready")}>{updating ? "Guardando…" : "Autorizar excepción"}</button>}
       {validation.status === "waiting" && <button className={expired ? "identity-review-action approve" : "identity-review-action override"} disabled={updating} onClick={() => onReview(validation, "ready")}>{updating ? "Guardando…" : expired ? "Marcar como listo" : "Autorizar antes de 48 h"}</button>}
       <button className="identity-review-action danger" disabled={updating} onClick={() => onReview(validation, "blocked")}>{updating ? "Guardando…" : "Bloquear"}</button>
