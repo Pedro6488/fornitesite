@@ -1,12 +1,13 @@
 import { canPurchase, type CatalogItem } from "@/features/catalog/domain/catalog-item";
 
 /** Imágenes para las redes de la tienda: el administrador elige objetos y diseño. */
-export type PublicationDesign = "shop" | "leaving" | "featured";
+export type PublicationDesign = "shop" | "leaving" | "featured" | "offer";
 
 export const PUBLICATION_DESIGNS: Record<PublicationDesign, { label: string; hint: string; max: number }> = {
   shop: { label: "En la tienda", hint: "De 1 a 6 objetos con su precio.", max: 6 },
   leaving: { label: "Última oportunidad", hint: "De 1 a 6 objetos que se vayan el mismo día.", max: 6 },
   featured: { label: "Destacado", hint: "Un solo objeto o lote en grande.", max: 1 },
+  offer: { label: "Oferta", hint: "Tu título y de 1 a 6 objetos en promoción.", max: 6 },
 };
 
 /** Cómo se ve la imagen; sirve para cualquier publicación. */
@@ -148,6 +149,7 @@ function publicationMessage(design: PublicationDesign, items: readonly CatalogIt
       `${until ? `Disponible hasta el ${until.date}. ` : ""}Pídelo en sigfriedlootbox.com`,
     ].filter(Boolean).join("\n\n");
   }
+  if (design === "offer") return `💥 Oferta en SigfriedLootBox\n\n${prices}\n\n${one ? "Pídelo" : "Pídelos"} en sigfriedlootbox.com`;
   if (design === "leaving") {
     const until = departureOf(items[0], now);
     const when = until ? `${until.day?.toUpperCase() ?? `el ${until.date}`} a las ${until.time} (hora de México)` : "pronto";

@@ -6,6 +6,7 @@ const SKY: Record<PublicationDesign, string> = {
   shop: "linear-gradient(180deg, #ff9a4d 0%, #f2436b 38%, #8a1f8f 72%, #2b0d55 100%)",
   leaving: "linear-gradient(180deg, #ffb13d 0%, #f2502b 36%, #a3122e 70%, #3a0620 100%)",
   featured: "linear-gradient(180deg, #3fe0d0 0%, #1f8fe0 40%, #2b3fb8 72%, #130f4d 100%)",
+  offer: "linear-gradient(180deg, #7b3bff 0%, #3a1a9e 45%, #16204a 75%, #090c19 100%)",
 };
 
 /** Todos juntos de pie sobre un escenario, delante del título. */
