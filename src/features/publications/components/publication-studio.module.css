@@ -1,6 +1,6 @@
 .studio { align-items: start; display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem); }
 .picker { display: grid; gap: .85rem; min-width: 0; }
-.designs { display: grid; gap: .6rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.designs { display: grid; gap: .6rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .designs button { align-content: start; background: var(--ac-surface); border: 1px solid var(--ac-line); border-radius: .6rem; color: var(--ac-ink); display: grid; gap: .2rem; padding: .8rem; text-align: left; }
 .designs button:hover { border-color: var(--ac-line-strong); }
 .designs button[aria-pressed="true"] { border-color: var(--ac-accent); box-shadow: inset 0 0 0 1px var(--ac-accent); }
@@ -31,6 +31,16 @@
 .text { display: grid; font-size: .82rem; font-weight: 600; gap: .4rem; }
 .text textarea { background: var(--ac-bg); border: 1px solid var(--ac-line-strong); border-radius: .5rem; color: var(--ac-ink); font: inherit; font-size: 1rem; font-weight: 400; line-height: 1.45; padding: .7rem; resize: vertical; width: 100%; }
 .notice { color: var(--ac-ink-2); min-height: 1.3em; }
+.board { display: grid; gap: .8rem; }
+.scopes { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.scopes label { align-items: start; border: 1px solid var(--ac-line-strong); border-radius: .6rem; cursor: pointer; display: flex; gap: .6rem; padding: .8rem; }
+.scopes span { display: grid; gap: .2rem; }
+.scopes small, .offer p { color: var(--ac-ink-2); }
+.sheets { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
+.sheets img { border-radius: .4rem; display: block; height: auto; width: 100%; }
+.offer { display: grid; gap: .6rem; }
+.offer label { display: grid; font-size: .82rem; font-weight: 600; gap: .3rem; }
+.offer input { background: var(--ac-bg); border: 1px solid var(--ac-line-strong); border-radius: .5rem; color: var(--ac-ink); font: inherit; font-size: 1rem; font-weight: 400; min-height: 2.6rem; padding: .5rem .7rem; }
 
 @media (max-width: 1100px) {
   .studio { grid-template-columns: minmax(0, 1fr); }

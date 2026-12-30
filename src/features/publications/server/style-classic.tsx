@@ -9,7 +9,7 @@ const GAP = 18;
 
 type Theme = Readonly<{ background: string; card: string; label: string; accent: string; price: string; tagColor: string; tagInk: string }>;
 
-const THEMES: Record<PublicationDesign, Theme> = {
+const THEMES: Record<Exclude<PublicationDesign, "offer">, Theme> = {
   shop: { background: "linear-gradient(215deg, #3a1f86 0%, #171039 34%, #090c19 62%)", card: "linear-gradient(180deg, #28306a, #151a31)", label: "#0d1124", accent: LIME, price: LIME, tagColor: LIME, tagInk: INK },
   leaving: { background: "linear-gradient(160deg, #4a0d22 0%, #12060f 60%)", card: "linear-gradient(180deg, #7a1f3c, #2a0c1b)", label: "#12060f", accent: "#ff5c78", price: "#ffd479", tagColor: "#ff3d5f", tagInk: "#ffffff" },
   featured: { background: "linear-gradient(165deg, #1769d2 0%, #0a2a66 66%, #081c47 100%)", card: "", label: "", accent: "#ffd93b", price: LIME, tagColor: LIME, tagInk: INK },
@@ -155,6 +155,6 @@ function FeaturedDesign({ entries: [entry], brand, now }: { entries: readonly En
 const DESIGNS = { shop: ShopDesign, leaving: LeavingDesign, featured: FeaturedDesign };
 
 export function ClassicStyle({ design, ...props }: StyleProps) {
-  const Design = DESIGNS[design];
+  const Design = DESIGNS[design === "offer" ? "shop" : design];
   return <Design {...props} />;
 }

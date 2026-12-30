@@ -6,6 +6,7 @@ import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
 import { AdminPageHeader } from "@/features/admin/components/admin-shell";
 import { useAdminData, useAdminFetch } from "@/features/admin/components/use-admin-request";
 import { PUBLICATION_DESIGNS, PUBLICATION_STYLES, enteredLabel, formatMxn, isNewItem, isPublishable, leavesWithinDay, newestFirst, publicationProblem, publicationText, suggestItems, vbucksSaved, type PublicationDesign, type PublicationStyle } from "../domain/publication";
+import { ShopBoard } from "./shop-board";
 import styles from "./publication-studio.module.css";
 
 const PAGE = 48;
@@ -36,6 +37,7 @@ export function PublicationStudio() {
   const [now, setNow] = useState(() => new Date());
   const [design, setDesign] = useState<PublicationDesign>("shop");
   const [style, setStyle] = useState<PublicationStyle>("mosaic");
+  const [offer, setOffer] = useState({ title: "Oferta del día", promo: "", until: "" });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -64,9 +66,10 @@ export function PublicationStudio() {
 
   const { max } = PUBLICATION_DESIGNS[design];
   const selection = `${design}:${selected.map((item) => item.mainId).join("|")}`;
+  const offerCopy = design === "offer" ? offer : undefined;
   // El texto no depende del estilo: lo que se edite se conserva al probar otro.
-  const key = `${style}:${selection}`;
-  const problem = publicationProblem(design, selected, now);
+  const key = `${style}:${selection}:${offerCopy ? JSON.stringify(offerCopy) : ""}`;
+  const problem = offerCopy && !offer.title.trim() ? "Escribe el título de la oferta." : publicationProblem(design, selected, now);
   const text = draft?.key === selection ? draft.value : publicationText(design, selected, now);
   const image = result?.key === key ? result : null;
 
@@ -101,7 +104,7 @@ export function PublicationStudio() {
   async function create() {
     setBusy(true); changed();
     try {
-      const response = await adminFetch("/api/admin/publications/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design, style, itemIds: selected.map((item) => item.mainId) }) });
+      const response = await adminFetch("/api/admin/publications/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design, style, offer: offerCopy, itemIds: selected.map((item) => item.mainId) }) });
       const fileName = `sigfriedlootbox-${new Date().toLocaleDateString("en-CA")}-${plain(PUBLICATION_DESIGNS[design].label).replace(/\s+/g, "-")}.png`;
       const file = new File([await response.blob()], fileName, { type: "image/png" });
       setResult({ key, url: URL.createObjectURL(file), file, canShare: canShareFile(file) });
@@ -129,7 +132,7 @@ export function PublicationStudio() {
   async function publish() {
     changed(); setPublishing(true);
     try {
-      const response = await adminFetch("/api/admin/publications/facebook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design, style, itemIds: selected.map((item) => item.mainId), text }) });
+      const response = await adminFetch("/api/admin/publications/facebook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design, style, offer: offerCopy, itemIds: selected.map((item) => item.mainId), text }) });
       setPublished({ key, url: (await response.json() as { url: string }).url });
       setNotice("Publicado en Facebook.");
     } catch (cause) {
@@ -146,6 +149,8 @@ export function PublicationStudio() {
       actions={<button type="button" className="ac-ghost" disabled={loading} onClick={() => void refresh()}><RefreshCw aria-hidden="true" size={15} />{loading ? "Actualizando…" : "Actualizar catálogo"}</button>} />
     {catalogError && <p className="ac-notice is-error" role="alert">{catalogError}</p>}
 
+    <ShopBoard items={items} now={now} />
+
     <div className={styles.studio}>
       <section className={styles.picker} aria-labelledby="publication-items">
         <div className={styles.designs} role="group" aria-label="Diseño">
@@ -153,6 +158,12 @@ export function PublicationStudio() {
             <strong>{PUBLICATION_DESIGNS[value].label}</strong><small>{PUBLICATION_DESIGNS[value].hint}</small>
           </button>)}
         </div>
+        {design === "offer" && <div className={`ac-card ${styles.offer}`}>
+          <label>Título<input type="text" maxLength={24} value={offer.title} onChange={(event) => setOffer({ ...offer, title: event.target.value })} /></label>
+          <label>Qué está en promoción<input type="text" maxLength={40} placeholder="¡Calzado en promoción!" value={offer.promo} onChange={(event) => setOffer({ ...offer, promo: event.target.value })} /></label>
+          <label>Vigencia (opcional)<input type="text" maxLength={48} placeholder="Ofertas hasta el 31 de diciembre" value={offer.until} onChange={(event) => setOffer({ ...offer, until: event.target.value })} /></label>
+          <p>Los precios son los que tiene hoy la página. Cámbialos antes en Precios.</p>
+        </div>}
         <div className={styles.head}>
           <h2 id="publication-items">Objetos <span>{selected.length} de {max}</span></h2>
           <div className="ac-page-actions">
@@ -186,9 +197,9 @@ export function PublicationStudio() {
         {selected.length > 0 && <ul className={styles.chosen} aria-label="Objetos elegidos">
           {selected.map((item) => <li key={item.mainId}><button type="button" aria-label={`Quitar ${item.name}`} onClick={() => toggle(item.mainId)}>{item.name}<X aria-hidden="true" size={14} /></button></li>)}
         </ul>}
-        <div className={`ac-segmented ${styles.filters}`} role="group" aria-label="Estilo de la imagen">
+        {design !== "offer" && <div className={`ac-segmented ${styles.filters}`} role="group" aria-label="Estilo de la imagen">
           {(Object.keys(PUBLICATION_STYLES) as PublicationStyle[]).map((value) => <button key={value} type="button" aria-pressed={style === value} disabled={busy} onClick={() => { setStyle(value); changed(); }}>{PUBLICATION_STYLES[value]}</button>)}
-        </div>
+        </div>}
         <div className={styles.preview} aria-busy={busy}>
           {image
             // eslint-disable-next-line @next/next/no-img-element -- Es un archivo en memoria.

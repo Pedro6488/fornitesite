@@ -3,7 +3,7 @@ import { BrandName, CONTENT, INK, PRICE_NOTE, PUBLICATION_HEIGHT, SIDE, Watermar
 
 const TOP = 272;
 const BOTTOM = PUBLICATION_HEIGHT - 100;
-const PAPER: Record<PublicationDesign, { background: string; badge: string }> = {
+const PAPER: Record<Exclude<PublicationDesign, "offer">, { background: string; badge: string }> = {
   shop: { background: "#d6ff45", badge: "#6a1bff" },
   leaving: { background: "#ffc22e", badge: "#e5172f" },
   featured: { background: "#8fd3ff", badge: "#ff2f7d" },
@@ -31,7 +31,7 @@ function Sticker({ entry, width, height, index, alone, badge }: { entry: Entry; 
 
 /** Calcomanías con borde blanco sobre un color plano. */
 export function StickersStyle({ design, entries, brand, now }: StyleProps) {
-  const paper = PAPER[design];
+  const paper = PAPER[design === "offer" ? "shop" : design];
   const { first, second, detail } = headlineOf({ design, entries, now });
   // En «Destacado» el nombre ya va abajo, junto al precio.
   const title = design === "featured" ? `¡${featuredTitle(entries[0].item)}!` : `¡${first} ${second}!`;

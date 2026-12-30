@@ -52,4 +52,11 @@ describe("imagen para redes", () => {
     expect(response.status).toBe(200);
     expect(await sharp(Buffer.from(await response.arrayBuffer())).metadata()).toMatchObject({ format: "png", width: 1080, height: 1350 });
   }, 30_000);
+
+  it("dibuja la oferta con el título de la tienda y la rechaza sin él", async () => {
+    expect((await post({ design: "offer", itemIds: ["a"] })).status).toBe(409);
+    const response = await post({ design: "offer", offer: { title: "Oferta del día", promo: "¡Calzado en promoción!", until: "Hasta el 31 de diciembre" }, itemIds: ["a", "b", "e", "f"] });
+    expect(response.status).toBe(200);
+    expect(await sharp(Buffer.from(await response.arrayBuffer())).metadata()).toMatchObject({ format: "png", width: 1080, height: 1350 });
+  }, 30_000);
 });
