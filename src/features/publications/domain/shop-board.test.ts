@@ -21,6 +21,18 @@ describe("tienda en imágenes", () => {
     expect(ids("all")).toEqual(["nuevo", "sale"]);
   });
 
+  it("pone en grande las skins y omite la tienda de papeles", () => {
+    const fresh = { shopInDate: at(-2) };
+    const list = [
+      item("pico", { ...fresh, type: "Pico", priceMxn: 500 }),
+      item("lote-con-skin", { ...fresh, type: "Lote", outfitImageUrl: "https://fortnite-api.com/b.png" }),
+      item("otro", { ...fresh, type: "Pico" }),
+      item("papel", { ...fresh, collaboration: "Tienda de papeles" }),
+    ];
+    expect(posters("new", list).map((page) => page.hero.mainId)).toEqual(["lote-con-skin"]);
+    expect(boardItems("all", list, now).map((entry) => entry.mainId)).not.toContain("papel");
+  });
+
   it("reparte todos los objetos una sola vez, sin pasarse del tamaño de la página", () => {
     const many = Array.from({ length: 80 }, (_, index) => item(`i${index}`, { collaboration: `Sección ${index % 7}` }));
     const fresh = many.map((entry) => ({ ...entry, shopInDate: at(-2) }));

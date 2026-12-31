@@ -5,6 +5,9 @@ import { isNewItem, isPublishable, leavesWithinDay } from "./publication";
 /** La tienda en varias imágenes: qué objetos entran y cómo se reparten. La música no entra. */
 export type BoardScope = "new" | "all" | "leaving";
 
+/** Secciones que la tienda no anuncia. */
+const SKIPPED_SECTIONS = new Set(["tienda de papeles"]);
+
 export const BOARD_SCOPES: Record<BoardScope, { label: string; hint: string; title: string; match: (item: CatalogItem, now: Date) => boolean }> = {
   new: { label: "Lo nuevo", hint: "Lo que entró con el último cambio de tienda.", title: "Lo nuevo", match: isNewItem },
   all: { label: "Tienda completa", hint: "Todo lo que se puede comprar hoy.", title: "Tienda completa", match: () => true },
@@ -29,7 +32,7 @@ export type GridPage = readonly (readonly BoardGroup[])[];
 export type BoardPage = Readonly<{ layout: "poster"; poster: PosterPage } | { layout: "grid"; rows: GridPage }>;
 
 export function boardItems(scope: BoardScope, items: readonly CatalogItem[], now: Date): CatalogItem[] {
-  return items.filter((item) => isPublishable(item, now) && getCatalogCategory(item) !== "Música" && BOARD_SCOPES[scope].match(item, now));
+  return items.filter((item) => isPublishable(item, now) && getCatalogCategory(item) !== "Música" && !SKIPPED_SECTIONS.has(item.collaboration?.trim().toLowerCase() ?? "") && BOARD_SCOPES[scope].match(item, now));
 }
 
 const weight = (item: CatalogItem) => item.type === "Lote" ? 0 : item.type === "Atuendo" ? 1 : 2;
@@ -38,9 +41,8 @@ const weight = (item: CatalogItem) => item.type === "Lote" ? 0 : item.type === "
 const showcaseOrder = (items: readonly CatalogItem[]) =>
   items.toSorted((left, right) => weight(left) - weight(right) || (right.priceMxn ?? 0) - (left.priceMxn ?? 0));
 
-/** Parte en pósteres parejos: nunca queda uno de un solo objeto al final. */
-function split<T>(list: readonly T[]): T[][] {
-  const parts = Math.ceil(list.length / BOARD_PAGE_SIZE);
+/** Parte en trozos parejos. */
+function split<T>(list: readonly T[], parts: number): T[][] {
   return Array.from({ length: parts }, (_, part) => list.slice(Math.round(part * list.length / parts), Math.round((part + 1) * list.length / parts)));
 }
 
@@ -77,11 +79,14 @@ function posterPages(sections: Map<string, CatalogItem[]>): PosterPage[] {
   const own = [...sections].filter(([title, list]) => title !== OTHERS && list.length >= OWN_POSTER);
   const rest = [...sections].filter(([title, list]) => title === OTHERS || list.length < OWN_POSTER).flatMap(([, list]) => list);
   return [...own, ...(rest.length ? [[OTHERS, rest] as const] : [])].flatMap(([title, list]) => {
-    const chunks = split(showcaseOrder(list));
+    const ordered = showcaseOrder(list);
+    const parts = Math.ceil(ordered.length / BOARD_PAGE_SIZE);
+    // En grande van las skins, una por póster: primero las sueltas y luego las que vienen en un lote.
+    const skins = [...ordered.filter((item) => item.type === "Atuendo"), ...ordered.filter((item) => item.type === "Lote" && item.outfitImageUrl)].slice(0, parts);
+    const chunks = split(ordered.filter((item) => !skins.includes(item)), parts);
     return chunks.map((chunk, index) => {
-      // Un lote es ancho y se ve chico de pie: en grande va un atuendo u otro objeto suelto.
-      const hero = chunk.find((item) => item.type === "Atuendo") ?? chunk.find((item) => item.type !== "Lote") ?? chunk[0];
-      return { title, part: index + 1, parts: chunks.length, hero, items: chunk.filter((item) => item !== hero) };
+      const hero = skins[index] ?? chunk.find((item) => item.type !== "Lote") ?? chunk[0];
+      return { title, part: index + 1, parts, hero, items: chunk.filter((item) => item !== hero) };
     });
   });
 }

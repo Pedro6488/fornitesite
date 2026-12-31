@@ -120,6 +120,8 @@ export class FortniteApiCatalogProvider implements CatalogProvider {
           ? text(track.id, offerId || `track-offer-${index}`)
           : text(first.id, offerId || `offer-${index}`);
       if (!mainId || !finalPrice) return [];
+      const outfit = isBundle ? brItems.map(record).find((item) => text(record(item.type).value) === "outfit") : undefined;
+      const outfitImages = record(outfit?.images);
 
       return [{
         mainId,
@@ -142,6 +144,7 @@ export class FortniteApiCatalogProvider implements CatalogProvider {
         // Se conserva para resolver la previsualización sólo al abrir el detalle.
         officialUrl: text(entry.webURL, text(entry.webUrl, text(entry.itemShopUrl))) || null,
         cosmoId,
+        outfitImageUrl: text(outfitImages.featured) || text(outfitImages.icon) || null,
         shopInDate: text(entry.inDate) || null,
         shopLayoutIndex: optionalInteger(layout.index),
         shopLayoutRank: optionalInteger(layout.rank)

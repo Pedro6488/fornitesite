@@ -69,12 +69,15 @@ function Card({ item, picture, box }: { item: CatalogItem; picture: Picture | nu
   const { left, top, width, height } = box;
   const name = shortName(item.name);
   const wide = width > COLUMN + 100;
-  const art = picture ? contain(picture, width - 10, Math.round(height * (item.type === "Atuendo" ? 1.12 : 0.74))) : null;
+  const outfit = item.type === "Atuendo";
+  // Las skins salen grandes desde arriba; lo demás, centrado en el espacio que deja libre el texto.
+  const space = outfit ? height - 16 : height - (item.type === "Lote" ? 66 : wide ? 115 : 100);
+  const art = picture ? contain(picture, width - 24, outfit ? Math.round(height * 1.12) : space - 8) : null;
   const until = untilLabel(item);
   const saved = wide ? vbucksSaved(item) : 0;
   const color = rarityColor(item.rarity);
   return <div style={{ position: "absolute", display: "flex", left, top, width, height, borderRadius: 24, overflow: "hidden", border: `5px solid ${mix(color, "#ffffff", 0.65)}`, boxShadow: "0 10px 0 rgba(0,0,0,.35)", backgroundImage: rarityBackground(item.rarity) }}>
-    <div style={{ position: "absolute", display: "flex", left: 0, top: 6, width: width - 10, height: height - 16, alignItems: "flex-start", justifyContent: "center" }}>
+    <div style={{ position: "absolute", display: "flex", left: 0, top: 6, width: width - 10, height: space, alignItems: outfit ? "flex-start" : "center", justifyContent: "center" }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- Satori dibuja <img>, no next/image. */}
       {picture && art ? <img src={picture.src} alt="" width={art.width} height={art.height} /> : null}
     </div>
@@ -138,9 +141,11 @@ async function drawPoster(input: { scope: BoardScope; page: PosterPage; number: 
   const { title, part, parts, items, hero } = page;
   // Una imagen que falla deja su cuadro sin dibujo; no tira todo el póster.
   const load = (item: CatalogItem, box: number, options = {}) => loadPicture(item.imageUrl ?? "", origin, box, options).catch(() => null);
+  // Un lote en grande enseña su skin; si no carga, la imagen del lote.
+  const skin = hero.outfitImageUrl ? loadPicture(hero.outfitImageUrl, origin, 1000, { sticker: true }).catch(() => null) : Promise.resolve(null);
   const [brand, figure, pictures] = await Promise.all([
     loadBrand(),
-    load(hero, 1000, { sticker: true }),
+    skin.then((picture) => picture ?? load(hero, 1000, { sticker: true })),
     Promise.all(items.map((item) => load(item, 560, { closeUp: item.type === "Atuendo" }))),
   ]);
   const { cards, end } = boxes(items.length);
@@ -148,9 +153,10 @@ async function drawPoster(input: { scope: BoardScope; page: PosterPage; number: 
   const deep = mix(color, INK, 0.45);
   // Sin tarjetas, el objeto grande ocupa todo el ancho.
   const heroWidth = items.length ? COLUMN : PUBLICATION_WIDTH - EDGE * 2;
-  const heroHeight = end - CARDS_TOP - 150;
+  const heroHeight = end - CARDS_TOP - 185;
   const art = figure ? contain(figure, heroWidth + 46, heroHeight) : null;
   const leaving = scope === "leaving";
+  const standing = hero.type === "Atuendo" || Boolean(hero.outfitImageUrl);
   const counter = [parts > 1 ? `Parte ${part} de ${parts}` : null, `${number}/${total}`].filter(Boolean).join(" · ");
   return new ImageResponse(
     <div style={{ position: "relative", display: "flex", width: "100%", height: "100%", color: "#fff", fontFamily: "Barlow", fontWeight: 800, backgroundColor: INK, backgroundImage: `linear-gradient(170deg, ${color} 0%, ${deep} 48%, ${INK} 100%)` }}>
@@ -166,7 +172,7 @@ async function drawPoster(input: { scope: BoardScope; page: PosterPage; number: 
       {leaving ? <LeavingBand /> : <div style={{ position: "absolute", display: "flex", left: EDGE, top: 88, padding: "2px 22px 5px", borderRadius: 8, background: LIME, color: INK, fontSize: 30, textTransform: "uppercase", transform: "rotate(-2deg)" }}>{BOARD_SCOPES[scope].title}</div>}
       <div style={{ ...line, position: "absolute", left: EDGE, top: leaving ? 154 : 122, width: PUBLICATION_WIDTH - EDGE * 2, height: leaving ? 64 : 92, alignItems: "center", justifyContent: "center", whiteSpace: "nowrap", overflow: "hidden", fontFamily: "Lilita", fontWeight: 400, fontSize: fitText(title, PUBLICATION_WIDTH - EDGE * 2 - 100, 1, leaving ? [62, 54, 46, 40] : [88, 76, 64, 54, 44]), textShadow: `0 7px 0 ${INK}` }}>{title}</div>
 
-      {figure && art ? <div style={{ position: "absolute", display: "flex", alignItems: "flex-end", justifyContent: "center", left: EDGE - 23, top: CARDS_TOP, width: heroWidth + 46, height: heroHeight }}>
+      {figure && art ? <div style={{ position: "absolute", display: "flex", alignItems: standing ? "flex-end" : "center", justifyContent: "center", left: EDGE - 23, top: CARDS_TOP, width: heroWidth + 46, height: heroHeight }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- Satori dibuja <img>, no next/image. */}
         <img src={figure.src} alt="" width={art.width} height={art.height} />
       </div> : null}
