@@ -29,7 +29,7 @@ describe("tienda en imágenes", () => {
       item("gesto", { ...fresh, type: "Gesto" }),
       item("papel", { ...fresh, collaboration: "Tienda de papeles" }),
     ];
-    expect(posters("new", list).map((page) => page.hero.mainId)).toEqual(["gesto"]);
+    expect(posters("new", list).map((page) => page.hero?.mainId)).toEqual(["gesto"]);
     expect(posters("new", [item("solo-lote", { ...fresh, type: "Lote" })]).map((page) => page.hero)).toEqual([null]);
     expect(boardItems("all", list, now).map((entry) => entry.mainId)).not.toContain("papel");
   });
