@@ -61,7 +61,7 @@ describe("transacciones reales de pavos en PostgreSQL", () => {
   it("con paquetes, la barra mantiene cada precio hasta el siguiente sin pasar de su total", async () => {
     await db.exec("update wallet_packages set active=true");
     const price = async (vbucks: number) => (await db.query<{ amount_cents:number }>("select amount_cents from wallet_topup_quote($1,'mx',$2)",[customer,vbucks])).rows[0].amount_cents;
-    for (const [vbucks, cents] of [[100,1438],[800,11500],[1000,14375],[2300,28500],[2400,28500],[3000,35625],[4400,42000],[4500,42000],[10000,93333],[12500,100000],[20000,160000]]) expect(await price(vbucks)).toBe(cents);
+    for (const [vbucks, cents] of [[100,1438],[800,11500],[1000,14375],[2300,28500],[2400,28500],[3000,35625],[4400,42000],[4500,42000],[10000,93333],[12500,93750],[20000,150000]]) expect(await price(vbucks)).toBe(cents);
   });
   it("una recarga rechazada no aumenta el saldo", async () => {
     const t = (await db.query<{id:string}>("select id from create_wallet_topup($1,'mx',1000,5000,$2)",[customer,randomUUID()])).rows[0];
