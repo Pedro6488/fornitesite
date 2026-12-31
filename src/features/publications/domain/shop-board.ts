@@ -20,8 +20,8 @@ export const BOARD_PAGE_SIZE = 9;
 const OWN_POSTER = 3;
 const OTHERS = "Más de la tienda";
 
-/** Un póster: una sección, o una parte de ella. `hero` va en grande a un lado y no se repite en las tarjetas (`items`). */
-export type PosterPage = Readonly<{ title: string; part: number; parts: number; hero: CatalogItem; items: readonly CatalogItem[] }>;
+/** Un póster: una sección, o una parte de ella. `hero` va en grande a un lado y no se repite en las tarjetas (`items`); nunca es un lote. */
+export type PosterPage = Readonly<{ title: string; part: number; parts: number; hero: CatalogItem | null; items: readonly CatalogItem[] }>;
 
 /** La tienda completa serían demasiados pósteres: va en cuadrícula compacta. */
 export const BOARD_COLUMNS = 6;
@@ -40,6 +40,8 @@ const weight = (item: CatalogItem) => item.type === "Lote" ? 0 : item.type === "
 /** Cada póster abre con el lote, siguen los atuendos y al final lo demás. */
 const showcaseOrder = (items: readonly CatalogItem[]) =>
   items.toSorted((left, right) => weight(left) - weight(right) || (right.priceMxn ?? 0) - (left.priceMxn ?? 0));
+
+const heroRank = (item: CatalogItem) => item.type === "Atuendo" ? 0 : item.type === "Gesto" || item.type.startsWith("Mochila") ? 1 : 2;
 
 /** Parte en trozos parejos. */
 function split<T>(list: readonly T[], parts: number): T[][] {
@@ -81,13 +83,10 @@ function posterPages(sections: Map<string, CatalogItem[]>): PosterPage[] {
   return [...own, ...(rest.length ? [[OTHERS, rest] as const] : [])].flatMap(([title, list]) => {
     const ordered = showcaseOrder(list);
     const parts = Math.ceil(ordered.length / BOARD_PAGE_SIZE);
-    // En grande van las skins, una por póster: primero las sueltas y luego las que vienen en un lote.
-    const skins = [...ordered.filter((item) => item.type === "Atuendo"), ...ordered.filter((item) => item.type === "Lote" && item.outfitImageUrl)].slice(0, parts);
-    const chunks = split(ordered.filter((item) => !skins.includes(item)), parts);
-    return chunks.map((chunk, index) => {
-      const hero = skins[index] ?? chunk.find((item) => item.type !== "Lote") ?? chunk[0];
-      return { title, part: index + 1, parts, hero, items: chunk.filter((item) => item !== hero) };
-    });
+    // Un lote en grande no se ve completo: van atuendos y, si faltan, gestos o mochilas. Uno por póster.
+    const heroes = ordered.filter((item) => item.type !== "Lote").toSorted((left, right) => heroRank(left) - heroRank(right)).slice(0, parts);
+    const chunks = split(ordered.filter((item) => !heroes.includes(item)), parts);
+    return chunks.map((chunk, index) => ({ title, part: index + 1, parts, hero: heroes[index] ?? null, items: chunk }));
   });
 }
 

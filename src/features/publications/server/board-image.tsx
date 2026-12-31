@@ -32,7 +32,15 @@ function across(count: number, left: number, width: number, top: number, height:
   return Array.from({ length: count }, (_, index) => ({ left: Math.round(left + index * (each + GAP)), top: Math.round(top), width: Math.floor(each), height: Math.floor(height) }));
 }
 
-function boxes(count: number): { cards: Box[]; end: number } {
+function boxes(count: number, hero: boolean): { cards: Box[]; end: number } {
+  // Sin objeto grande (solo hay lotes), las tarjetas ocupan todo el ancho.
+  if (!hero) {
+    const columns = count > 4 ? 3 : count > 1 ? 2 : 1;
+    const rows = Math.ceil(count / columns);
+    const height = (END - CARDS_TOP - GAP * (rows - 1)) / rows;
+    const cards = Array.from({ length: rows }, (_, row) => across(Math.min(columns, count - row * columns), EDGE, PUBLICATION_WIDTH - EDGE * 2, CARDS_TOP + row * (height + GAP), height)).flat();
+    return { cards, end: END };
+  }
   const [rows, bottom] = LAYOUTS[count];
   const end = bottom ? END - BOTTOM - GAP : END;
   // El primer renglón lleva el lote: un poco más alto que los demás.
@@ -141,22 +149,20 @@ async function drawPoster(input: { scope: BoardScope; page: PosterPage; number: 
   const { title, part, parts, items, hero } = page;
   // Una imagen que falla deja su cuadro sin dibujo; no tira todo el póster.
   const load = (item: CatalogItem, box: number, options = {}) => loadPicture(item.imageUrl ?? "", origin, box, options).catch(() => null);
-  // Un lote en grande enseña su skin; si no carga, la imagen del lote.
-  const skin = hero.outfitImageUrl ? loadPicture(hero.outfitImageUrl, origin, 1000, { sticker: true }).catch(() => null) : Promise.resolve(null);
   const [brand, figure, pictures] = await Promise.all([
     loadBrand(),
-    skin.then((picture) => picture ?? load(hero, 1000, { sticker: true })),
+    hero ? load(hero, 1000, { sticker: true }) : null,
     Promise.all(items.map((item) => load(item, 560, { closeUp: item.type === "Atuendo" }))),
   ]);
-  const { cards, end } = boxes(items.length);
-  const color = rarityColor(hero.rarity);
+  const { cards, end } = boxes(items.length, Boolean(hero));
+  const color = rarityColor((hero ?? items[0]).rarity);
   const deep = mix(color, INK, 0.45);
   // Sin tarjetas, el objeto grande ocupa todo el ancho.
   const heroWidth = items.length ? COLUMN : PUBLICATION_WIDTH - EDGE * 2;
   const heroHeight = end - CARDS_TOP - 185;
   const art = figure ? contain(figure, heroWidth + 46, heroHeight) : null;
   const leaving = scope === "leaving";
-  const standing = hero.type === "Atuendo" || Boolean(hero.outfitImageUrl);
+  const standing = hero?.type === "Atuendo";
   const counter = [parts > 1 ? `Parte ${part} de ${parts}` : null, `${number}/${total}`].filter(Boolean).join(" · ");
   return new ImageResponse(
     <div style={{ position: "relative", display: "flex", width: "100%", height: "100%", color: "#fff", fontFamily: "Barlow", fontWeight: 800, backgroundColor: INK, backgroundImage: `linear-gradient(170deg, ${color} 0%, ${deep} 48%, ${INK} 100%)` }}>
@@ -177,7 +183,7 @@ async function drawPoster(input: { scope: BoardScope; page: PosterPage; number: 
         <img src={figure.src} alt="" width={art.width} height={art.height} />
       </div> : null}
 
-      <HeroPrice item={hero} width={heroWidth} end={end} />
+      {hero ? <HeroPrice item={hero} width={heroWidth} end={end} /> : null}
 
       {items.map((item, index) => <Card key={item.mainId} item={item} picture={pictures[index]} box={cards[index]} />)}
 

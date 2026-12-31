@@ -4,8 +4,6 @@ export type CatalogItem = Readonly<{
   name: string;
   description: string;
   imageUrl: string | null;
-  /** En un lote, el render del primer atuendo que incluye. */
-  outfitImageUrl?: string | null;
   type: string;
   rarity: string;
   regularPriceVbucks: number;

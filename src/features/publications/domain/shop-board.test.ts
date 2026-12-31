@@ -21,15 +21,16 @@ describe("tienda en imágenes", () => {
     expect(ids("all")).toEqual(["nuevo", "sale"]);
   });
 
-  it("pone en grande las skins y omite la tienda de papeles", () => {
+  it("nunca pone un lote en grande y omite la tienda de papeles", () => {
     const fresh = { shopInDate: at(-2) };
     const list = [
       item("pico", { ...fresh, type: "Pico", priceMxn: 500 }),
-      item("lote-con-skin", { ...fresh, type: "Lote", outfitImageUrl: "https://fortnite-api.com/b.png" }),
-      item("otro", { ...fresh, type: "Pico" }),
+      item("lote", { ...fresh, type: "Lote" }),
+      item("gesto", { ...fresh, type: "Gesto" }),
       item("papel", { ...fresh, collaboration: "Tienda de papeles" }),
     ];
-    expect(posters("new", list).map((page) => page.hero.mainId)).toEqual(["lote-con-skin"]);
+    expect(posters("new", list).map((page) => page.hero.mainId)).toEqual(["gesto"]);
+    expect(posters("new", [item("solo-lote", { ...fresh, type: "Lote" })]).map((page) => page.hero)).toEqual([null]);
     expect(boardItems("all", list, now).map((entry) => entry.mainId)).not.toContain("papel");
   });
 
@@ -38,7 +39,7 @@ describe("tienda en imágenes", () => {
     const fresh = many.map((entry) => ({ ...entry, shopInDate: at(-2) }));
     const pages = posters("new", fresh);
     for (const page of pages) expect(page.items.length).toBeLessThan(BOARD_PAGE_SIZE);
-    expect(pages.flatMap((page) => [page.hero, ...page.items]).map((entry) => entry.mainId).sort()).toEqual(many.map((entry) => entry.mainId).sort());
+    expect(pages.flatMap((page) => [...(page.hero ? [page.hero] : []), ...page.items]).map((entry) => entry.mainId).sort()).toEqual(many.map((entry) => entry.mainId).sort());
     const grid = boardPages("all", many, now).flatMap((page) => page.layout === "grid" ? [page.rows] : []);
     for (const rows of grid) {
       expect(rows.length).toBeLessThanOrEqual(BOARD_ROWS);
