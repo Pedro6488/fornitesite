@@ -21,7 +21,7 @@ const GOLD = "#ffb13d";
 
 /** Según cuántos objetos hay: tarjetas por renglón junto al render, y cuántas van abajo. */
 const LAYOUTS: readonly (readonly [readonly number[], number])[] = [
-  [[1], 0], [[1, 1], 0], [[1, 1], 1], [[1, 2], 1], [[1, 2], 2], [[1, 2], 3], [[1, 2, 2], 2], [[1, 2, 2], 3],
+  [[], 0], [[1], 0], [[1, 1], 0], [[1, 1], 1], [[1, 2], 1], [[1, 2], 2], [[1, 2], 3], [[1, 2, 2], 2], [[1, 2, 2], 3],
 ];
 
 type Box = Readonly<{ left: number; top: number; width: number; height: number }>;
@@ -33,7 +33,7 @@ function across(count: number, left: number, width: number, top: number, height:
 }
 
 function boxes(count: number): { cards: Box[]; end: number } {
-  const [rows, bottom] = LAYOUTS[count - 1];
+  const [rows, bottom] = LAYOUTS[count];
   const end = bottom ? END - BOTTOM - GAP : END;
   // El primer renglón lleva el lote: un poco más alto que los demás.
   const weights = rows.map((_, index) => index ? 1 : 1.2);
@@ -97,6 +97,41 @@ function Card({ item, picture, box }: { item: CatalogItem; picture: Picture | nu
   </div>;
 }
 
+/** Precio del objeto grande, en la esquina de su render. */
+function HeroPrice({ item, width, end }: { item: CatalogItem; width: number; end: number }) {
+  const name = shortName(item.name);
+  const until = untilLabel(item);
+  const saved = vbucksSaved(item);
+  return <div style={{ position: "absolute", display: "flex", flexDirection: "column", left: EDGE, bottom: PUBLICATION_HEIGHT - end, width, padding: "10px 14px 12px", borderRadius: 22, background: "rgba(6,8,18,.92)", border: `5px solid ${LIME}`, boxShadow: "0 10px 0 rgba(0,0,0,.35)" }}>
+    <div style={{ ...line, fontFamily: "Lilita", fontWeight: 400, fontSize: fitText(name, width - 80, 2, [34, 30, 26, 22]), lineHeight: 1.02 }}>{name}</div>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
+      <div style={{ display: "flex", padding: "0 12px 4px", borderRadius: 12, background: LIME, color: INK, fontSize: 68, lineHeight: 1.05, transform: "rotate(-3deg)" }}>{formatMxn(item.priceMxn ?? 0)}</div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", fontSize: 20, fontWeight: 600, textTransform: "uppercase", lineHeight: 1.2 }}>
+        <div style={{ display: "flex" }}>{formatVbucks(item.finalPriceVbucks)} pavos</div>
+        {saved ? <div style={{ display: "flex", color: "#ff7a9c" }}>Ahorras {formatVbucks(saved)}</div> : null}
+        {until ? <div style={{ display: "flex", color: GOLD }}>{until}</div> : null}
+      </div>
+    </div>
+  </div>;
+}
+
+/** Franja de alerta de «Se va de la tienda»: tiene que verse antes que todo lo demás. */
+function LeavingBand() {
+  const stripes = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${PUBLICATION_WIDTH}" height="10">${Array.from({ length: 40 }, (_, index) => `<polygon points="${index * 30},0 ${index * 30 + 15},0 ${index * 30 + 5},10 ${index * 30 - 10},10" fill="#090c19"/>`).join("")}</svg>`)}`;
+  const stripe = <div style={{ display: "flex", width: PUBLICATION_WIDTH, height: 10, background: "#ffd21f" }}>
+    {/* eslint-disable-next-line @next/next/no-img-element -- Satori dibuja <img>, no next/image. */}
+    <img src={stripes} alt="" width={PUBLICATION_WIDTH} height={10} />
+  </div>;
+  return <div style={{ position: "absolute", display: "flex", flexDirection: "column", left: 0, top: 76, width: PUBLICATION_WIDTH }}>
+    {stripe}
+    <div style={{ ...line, height: 60, alignItems: "center", justifyContent: "center", background: "#e8102e", fontFamily: "Lilita", fontWeight: 400, fontSize: 50, textShadow: "0 4px 0 rgba(0,0,0,.45)" }}>
+      <span>¡Se va de la tienda!</span>
+      <span style={{ marginLeft: 22, padding: "0 16px 2px", borderRadius: 30, background: "#ffd21f", color: INK, fontSize: 32, textShadow: "none" }}>Últimas horas</span>
+    </div>
+    {stripe}
+  </div>;
+}
+
 /** Una sección de la tienda en un póster: título arriba, render a la izquierda y tarjetas alrededor. */
 async function drawPoster(input: { scope: BoardScope; page: PosterPage; number: number; total: number; now: Date; origin: string }): Promise<ArrayBuffer> {
   const { scope, page, number, total, now, origin } = input;
@@ -111,8 +146,11 @@ async function drawPoster(input: { scope: BoardScope; page: PosterPage; number: 
   const { cards, end } = boxes(items.length);
   const color = rarityColor(hero.rarity);
   const deep = mix(color, INK, 0.45);
-  const art = figure ? contain(figure, COLUMN + 46, end - CARDS_TOP + 20) : null;
-  const accent = scope === "leaving" ? GOLD : LIME;
+  // Sin tarjetas, el objeto grande ocupa todo el ancho.
+  const heroWidth = items.length ? COLUMN : PUBLICATION_WIDTH - EDGE * 2;
+  const heroHeight = end - CARDS_TOP - 150;
+  const art = figure ? contain(figure, heroWidth + 46, heroHeight) : null;
+  const leaving = scope === "leaving";
   const counter = [parts > 1 ? `Parte ${part} de ${parts}` : null, `${number}/${total}`].filter(Boolean).join(" · ");
   return new ImageResponse(
     <div style={{ position: "relative", display: "flex", width: "100%", height: "100%", color: "#fff", fontFamily: "Barlow", fontWeight: 800, backgroundColor: INK, backgroundImage: `linear-gradient(170deg, ${color} 0%, ${deep} 48%, ${INK} 100%)` }}>
@@ -125,13 +163,15 @@ async function drawPoster(input: { scope: BoardScope; page: PosterPage; number: 
         <div style={{ ...line, fontSize: 28, fontWeight: 600 }}>{dayLabel(now)} · {counter}</div>
       </div>
 
-      <div style={{ position: "absolute", display: "flex", left: EDGE, top: 88, padding: "2px 22px 5px", borderRadius: 8, background: accent, color: INK, fontSize: 30, textTransform: "uppercase", transform: "rotate(-2deg)" }}>{BOARD_SCOPES[scope].title}</div>
-      <div style={{ ...line, position: "absolute", left: EDGE, top: 122, width: PUBLICATION_WIDTH - EDGE * 2, height: 92, alignItems: "center", justifyContent: "center", whiteSpace: "nowrap", overflow: "hidden", fontFamily: "Lilita", fontWeight: 400, fontSize: fitText(title, PUBLICATION_WIDTH - EDGE * 2 - 100, 1, [88, 76, 64, 54, 44]), textShadow: `0 7px 0 ${INK}` }}>{title}</div>
+      {leaving ? <LeavingBand /> : <div style={{ position: "absolute", display: "flex", left: EDGE, top: 88, padding: "2px 22px 5px", borderRadius: 8, background: LIME, color: INK, fontSize: 30, textTransform: "uppercase", transform: "rotate(-2deg)" }}>{BOARD_SCOPES[scope].title}</div>}
+      <div style={{ ...line, position: "absolute", left: EDGE, top: leaving ? 154 : 122, width: PUBLICATION_WIDTH - EDGE * 2, height: leaving ? 64 : 92, alignItems: "center", justifyContent: "center", whiteSpace: "nowrap", overflow: "hidden", fontFamily: "Lilita", fontWeight: 400, fontSize: fitText(title, PUBLICATION_WIDTH - EDGE * 2 - 100, 1, leaving ? [62, 54, 46, 40] : [88, 76, 64, 54, 44]), textShadow: `0 7px 0 ${INK}` }}>{title}</div>
 
-      {figure && art ? <div style={{ position: "absolute", display: "flex", alignItems: "flex-end", justifyContent: "center", left: EDGE - 23, top: CARDS_TOP - 20, width: COLUMN + 46, height: end - CARDS_TOP + 20 }}>
+      {figure && art ? <div style={{ position: "absolute", display: "flex", alignItems: "flex-end", justifyContent: "center", left: EDGE - 23, top: CARDS_TOP, width: heroWidth + 46, height: heroHeight }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- Satori dibuja <img>, no next/image. */}
         <img src={figure.src} alt="" width={art.width} height={art.height} />
       </div> : null}
+
+      <HeroPrice item={hero} width={heroWidth} end={end} />
 
       {items.map((item, index) => <Card key={item.mainId} item={item} picture={pictures[index]} box={cards[index]} />)}
 

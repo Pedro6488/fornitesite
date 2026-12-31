@@ -11,13 +11,13 @@ export const BOARD_SCOPES: Record<BoardScope, { label: string; hint: string; tit
   leaving: { label: "Lo que se va", hint: "Lo que sale de la tienda en las próximas 24 horas.", title: "Se va de la tienda", match: leavesWithinDay },
 };
 
-/** Cuántos objetos caben en un póster. */
-export const BOARD_PAGE_SIZE = 8;
+/** Cuántos objetos caben en un póster: el grande y 8 tarjetas. */
+export const BOARD_PAGE_SIZE = 9;
 /** Con menos objetos una sección no llena un póster: se junta con las demás chicas. */
 const OWN_POSTER = 3;
 const OTHERS = "Más de la tienda";
 
-/** Un póster: una sección, o una parte de ella. `hero` es el objeto que va en grande a un lado. */
+/** Un póster: una sección, o una parte de ella. `hero` va en grande a un lado y no se repite en las tarjetas (`items`). */
 export type PosterPage = Readonly<{ title: string; part: number; parts: number; hero: CatalogItem; items: readonly CatalogItem[] }>;
 
 /** La tienda completa serían demasiados pósteres: va en cuadrícula compacta. */
@@ -78,13 +78,11 @@ function posterPages(sections: Map<string, CatalogItem[]>): PosterPage[] {
   const rest = [...sections].filter(([title, list]) => title === OTHERS || list.length < OWN_POSTER).flatMap(([, list]) => list);
   return [...own, ...(rest.length ? [[OTHERS, rest] as const] : [])].flatMap(([title, list]) => {
     const chunks = split(showcaseOrder(list));
-    return chunks.map((chunk, index) => ({
-      title,
-      part: index + 1,
-      parts: chunks.length,
-      hero: chunk.find((item) => item.type === "Atuendo") ?? list.find((item) => item.type === "Atuendo") ?? chunk[0],
-      items: chunk,
-    }));
+    return chunks.map((chunk, index) => {
+      // Un lote es ancho y se ve chico de pie: en grande va un atuendo u otro objeto suelto.
+      const hero = chunk.find((item) => item.type === "Atuendo") ?? chunk.find((item) => item.type !== "Lote") ?? chunk[0];
+      return { title, part: index + 1, parts: chunks.length, hero, items: chunk.filter((item) => item !== hero) };
+    });
   });
 }
 

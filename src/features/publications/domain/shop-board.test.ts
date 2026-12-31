@@ -25,8 +25,8 @@ describe("tienda en imágenes", () => {
     const many = Array.from({ length: 80 }, (_, index) => item(`i${index}`, { collaboration: `Sección ${index % 7}` }));
     const fresh = many.map((entry) => ({ ...entry, shopInDate: at(-2) }));
     const pages = posters("new", fresh);
-    for (const page of pages) expect(page.items.length).toBeLessThanOrEqual(BOARD_PAGE_SIZE);
-    expect(pages.flatMap((page) => page.items).map((entry) => entry.mainId).sort()).toEqual(many.map((entry) => entry.mainId).sort());
+    for (const page of pages) expect(page.items.length).toBeLessThan(BOARD_PAGE_SIZE);
+    expect(pages.flatMap((page) => [page.hero, ...page.items]).map((entry) => entry.mainId).sort()).toEqual(many.map((entry) => entry.mainId).sort());
     const grid = boardPages("all", many, now).flatMap((page) => page.layout === "grid" ? [page.rows] : []);
     for (const rows of grid) {
       expect(rows.length).toBeLessThanOrEqual(BOARD_ROWS);
@@ -43,7 +43,8 @@ describe("tienda en imágenes", () => {
       item("suelto", { collaboration: "DC" }),
     ];
     const pages = posters("new", list.map((entry) => ({ ...entry, shopInDate: at(-2) })));
-    expect(pages.map((page) => [page.title, page.part, page.parts, page.items.length])).toEqual([["Marvel", 1, 2, 5], ["Marvel", 2, 2, 5], ["Más de la tienda", 1, 1, 1]]);
+    expect(pages.map((page) => [page.title, page.part, page.parts, page.items.length])).toEqual([["Marvel", 1, 2, 4], ["Marvel", 2, 2, 4], ["Más de la tienda", 1, 1, 0]]);
     expect(pages[0].items[0].mainId).toBe("lote");
+    for (const page of pages) expect(page.items).not.toContain(page.hero);
   });
 });
