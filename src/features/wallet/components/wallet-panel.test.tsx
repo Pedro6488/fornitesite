@@ -104,18 +104,18 @@ describe("cantidad desde la portada",() => {
 describe("paquetes a precio fijo",() => {
   const packages=[[800,11500],[2400,28500],[4500,42000],[12500,100000]].map(([vbucks,amount_cents]) => ({ region:"mx" as const,vbucks,amount_cents }));
   const offers={ rates:[{ region:"mx" as const,active:true,cents_per_100:750 }],tiers:[],bonuses:[],packages };
-  it("solo ofrece los paquetes, sin barra, con su precio exacto",() => {
+  it("la barra cobra los mismos precios que la base",() => {
     state.authenticated=false;
     render(<WalletPanel offers={offers} />);
-    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button",{ name:/^800/ }));
-    expect(screen.getByText(/^Pagas por/).parentElement).toHaveTextContent("$115.00 MXN");
-    expect(screen.getByRole("link",{ name:"Inicia sesión para comprar" })).toHaveAttribute("href",`/cuenta?next=${encodeURIComponent("/pavos?cantidad=800#recargar")}`);
+    for (const [amount,price] of [[800,"$115.00"],[1000,"$143.75"],[2300,"$285.00"],[3000,"$356.25"],[4400,"$420.00"],[10000,"$933.33"],[12500,"$1,000.00"]] as const) {
+      fireEvent.change(screen.getByRole("slider"),slide(amount));
+      expect(screen.getByText(/^Pagas por/).parentElement).toHaveTextContent(price);
+    }
   });
-  it("una cantidad que no es paquete cae en el más cercano",() => {
+  it("avisa cuando el siguiente paquete sale por el mismo precio",() => {
     state.authenticated=false;
-    render(<WalletPanel offers={offers} initialAmount={13500} />);
-    expect(screen.getByText(/^Pagas por/).parentElement).toHaveTextContent("$1,000.00 MXN");
+    render(<WalletPanel offers={offers} initialAmount={2300} />);
+    expect(screen.getByText(/Agrega/)).toHaveTextContent("Agrega 100 pavos y los llevas por el mismo precio");
   });
 });
 

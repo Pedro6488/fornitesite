@@ -5,7 +5,7 @@ import { ArrowRight, ArrowUpRight, CircleCheck, Clock3, RefreshCw } from "lucide
 import { useCommerceState } from "@/features/commerce/components/commerce-state-provider";
 import { useStoreRegion } from "@/features/pricing/components/region-provider";
 import { movementLabels, topupLabels, topupReference, topupStatus, walletMoney, type WalletTopup } from "../domain/wallet";
-import { regionPackages, snapToPackage, topupQuote, type PublicWalletOffers } from "../domain/wallet-offers";
+import { regionPackages, topupQuote, type PublicWalletOffers } from "../domain/wallet-offers";
 import { toStore, whatsappLink } from "../domain/wallet-whatsapp";
 import { useWallet, walletRequest } from "./use-wallet";
 import { WalletAfterBuy, WalletBenefits, WalletCompare, WalletFaq, WalletPreviewCard, WalletRequirements, WalletSteps } from "./wallet-explainer";
@@ -29,7 +29,7 @@ export function WalletPanel({ offers = null, variant = "page", initialAmount = n
   const commerce = useCommerceState();
   const { region } = useStoreRegion();
   const { data, error, reload } = useWallet(commerce.authenticated, commerce.sessionId);
-  const [chosen, setAmount] = useState(initialAmount ?? 3500);
+  const [amount, setAmount] = useState(initialAmount ?? 3500);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   // Confirmación grande en «Tu avance»: el cliente tiene que ver que su recarga sí se creó o que su comprobante sí llegó.
@@ -44,7 +44,6 @@ export function WalletPanel({ offers = null, variant = "page", initialAmount = n
   const regionTiers = (source?.tiers ?? []).filter((tier) => tier.region === region);
   const regionBonuses = (source?.bonuses ?? []).filter((bonus) => bonus.region === region);
   const packages = regionPackages(region, source?.packages);
-  const amount = snapToPackage(chosen, packages);
   const quote = topupQuote(amount, rate, regionTiers, regionBonuses, packages);
   const cents = quote?.cents ?? null;
   const pending = (data?.topups ?? []).filter((topup) => topupStatus(topup) === "awaiting_payment");
@@ -132,7 +131,7 @@ export function WalletPanel({ offers = null, variant = "page", initialAmount = n
         : <button type="button" className="primary-button" disabled={cents===null || !data || busy} onClick={() => void createTopup()}>{busy ? "Creando tu recarga…" : `Comprar ${n(amount)} pavos`}</button>}
     </>}
   </WalletCalculator>;
-  const recharge = <section className={styles.recharge} id="recargar" aria-labelledby="recharge-title"><div><p className="eyebrow">RECARGA TU SALDO</p><h2 id="recharge-title">{inProgress ? "¿Otra recarga?" : packages.length ? "Elige tu paquete" : "Juega con la cantidad"}</h2><p>{inProgress ? "Primero termina la recarga de arriba. Si quieres más pavos, abre la calculadora." : packages.length ? "Toca un paquete: ves al momento cuánto pagas y cuántos pavos recibes." : "Mueve la barra o elige un escalón: ves al momento cuánto pagas, cuántos pavos recibes y tu regalo."}</p></div>
+  const recharge = <section className={styles.recharge} id="recargar" aria-labelledby="recharge-title"><div><p className="eyebrow">RECARGA TU SALDO</p><h2 id="recharge-title">{inProgress ? "¿Otra recarga?" : "Juega con la cantidad"}</h2><p>{inProgress ? "Primero termina la recarga de arriba. Si quieres más pavos, abre la calculadora." : packages.length ? "Mueve la barra o elige un escalón: ves al momento cuánto pagas y cuántos pavos recibes." : "Mueve la barra o elige un escalón: ves al momento cuánto pagas, cuántos pavos recibes y tu regalo."}</p></div>
     {regionBonuses.length > 0 && <div className={styles.campaign} role="note">{regionBonuses.map((bonus) => <p key={bonus.id}>🎁 <strong>{bonus.label}</strong>: +{(bonus.bonus_bp/100).toLocaleString("es-MX")}% de pavos de regalo desde {n(bonus.min_vbucks)}{bonus.bonus_cap ? ` (hasta ${n(bonus.bonus_cap)})` : ""}{bonus.first_topup_only ? " en tu primera recarga" : ""}. Válido hasta el {new Date(bonus.ends_at).toLocaleDateString("es-MX", { day:"numeric", month:"long" })}.</p>)}</div>}
     {message && <p className="notice error" role="alert">{message}</p>}
     {inProgress ? <details className={styles.another}><summary>Quiero otra recarga</summary>{calculator}</details> : calculator}

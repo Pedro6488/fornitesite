@@ -11,19 +11,26 @@ export type WalletBonus = {
   id: string; region: "mx" | "us"; label: string; min_vbucks: number; bonus_bp: number; bonus_cap: number | null;
   first_topup_only: boolean; ends_at: string; starts_at?: string; active?: boolean;
 };
-/** Paquete a precio fijo. Si la región tiene paquetes, solo se venden esos: sin tramos ni promociones. */
+/**
+ * Paquetes: fijan el precio en su cantidad y son los escalones de la barra. Con paquetes no aplican
+ * los tramos ni las promociones de la región.
+ */
 export type WalletPackage = { region: "mx" | "us"; vbucks: number; amount_cents: number };
 export function regionPackages(region: "mx" | "us", packages: readonly WalletPackage[] | undefined) {
   return (packages ?? []).filter((item) => item.region === region).toSorted((a, b) => a.vbucks - b.vbucks);
 }
-/** La cantidad tal cual si no hay paquetes; si los hay, el paquete más cercano. */
-export function snapToPackage(vbucks: number, packages: readonly WalletPackage[]) {
-  return packages.reduce<number | null>((best, item) => best === null || Math.abs(item.vbucks - vbucks) < Math.abs(best - vbucks) ? item.vbucks : best, null) ?? vbucks;
+/**
+ * El precio por pavo de cada paquete se mantiene hasta el siguiente (debajo del primero, el del
+ * primero) y nunca se cobra más que el siguiente paquete. Replica `wallet_topup_quote`.
+ */
+function packagePrice(vbucks: number, sorted: readonly WalletPackage[]) {
+  const step = sorted.findLast((item) => item.vbucks <= vbucks) ?? sorted[0];
+  const next = sorted.find((item) => item.vbucks > vbucks);
+  return Math.min(Math.round(step.amount_cents * vbucks / step.vbucks), next?.amount_cents ?? Number.MAX_SAFE_INTEGER);
 }
-/** Tarifa con la que se compara un pedido: con paquetes, la del más chico que cubre su costo. */
+/** Tarifa con la que se compara un pedido: lo que costarían sus pavos en la barra. */
 export function comparisonRate(rate: WalletRate | undefined, packages: readonly WalletPackage[], cost: number): WalletRate | undefined {
-  const pack = packages.find((item) => item.vbucks >= cost) ?? packages.at(-1);
-  return rate && pack ? { ...rate, cents_per_100: pack.amount_cents * 100 / pack.vbucks } : rate;
+  return rate && packages.length && cost > 0 ? { ...rate, cents_per_100: packagePrice(cost, packages) * 100 / cost } : rate;
 }
 export type TopupQuote = { cents: number; centsPer100: number; tier: WalletTier | null; bonus: number; bonusRule: WalletBonus | null; credited: number; effectivePer100: number };
 
@@ -43,10 +50,9 @@ export function topupQuote(vbucks: number, rate: WalletRate | undefined, tiers: 
   if (!rate?.active || !rate.cents_per_100 || !validAmount(vbucks)) return null;
   const fixed = regionPackages(rate.region, packages);
   if (fixed.length) {
-    const pack = fixed.find((item) => item.vbucks === vbucks);
-    if (!pack) return null;
-    const per100 = pack.amount_cents * 100 / vbucks;
-    return { cents: pack.amount_cents, centsPer100: per100, tier: null, bonus: 0, bonusRule: null, credited: vbucks, effectivePer100: per100 };
+    const cents = packagePrice(vbucks, fixed);
+    const per100 = cents * 100 / vbucks;
+    return { cents, centsPer100: per100, tier: null, bonus: 0, bonusRule: null, credited: vbucks, effectivePer100: per100 };
   }
   const tier = tiers.filter((t) => t.region === rate.region && t.min_vbucks <= vbucks).toSorted((a, b) => b.min_vbucks - a.min_vbucks)[0] ?? null;
   const centsPer100 = tier?.cents_per_100 ?? rate.cents_per_100;
@@ -58,13 +64,19 @@ export function topupQuote(vbucks: number, rate: WalletRate | undefined, tiers: 
   return { cents, centsPer100, tier, bonus, bonusRule: best && bonus > 0 ? best.rule : null, credited: vbucks + bonus, effectivePer100: cents / (vbucks + bonus) * 100 };
 }
 
+/** Cantidades donde cambia el precio o empieza un regalo. */
+export function offerThresholds(region: "mx" | "us", tiers: readonly WalletTier[], bonuses: readonly WalletBonus[], packages: readonly WalletPackage[] = []) {
+  const fixed = regionPackages(region, packages);
+  return fixed.length ? fixed.map((p) => p.vbucks) : [...tiers, ...bonuses].filter((o) => o.region === region).map((o) => o.min_vbucks);
+}
+
 /** El siguiente escalón que baja el precio efectivo por 100: "agrega 500 y recibe +250 de regalo". */
-export function nextOffer(vbucks: number, rate: WalletRate | undefined, tiers: readonly WalletTier[] = [], bonuses: readonly WalletBonus[] = []) {
-  const current = topupQuote(vbucks, rate, tiers, bonuses);
+export function nextOffer(vbucks: number, rate: WalletRate | undefined, tiers: readonly WalletTier[] = [], bonuses: readonly WalletBonus[] = [], packages: readonly WalletPackage[] = []) {
+  const current = topupQuote(vbucks, rate, tiers, bonuses, packages);
   if (!current || !rate) return null;
-  const thresholds = [...new Set([...tiers, ...bonuses].filter((o) => o.region === rate.region && o.min_vbucks > vbucks).map((o) => o.min_vbucks))].toSorted((a, b) => a - b);
+  const thresholds = [...new Set(offerThresholds(rate.region, tiers, bonuses, packages).filter((min) => min > vbucks))].toSorted((a, b) => a - b);
   for (const target of thresholds) {
-    const quote = topupQuote(target, rate, tiers, bonuses);
+    const quote = topupQuote(target, rate, tiers, bonuses, packages);
     if (quote && quote.effectivePer100 < current.effectivePer100) return { target, add: target - vbucks, quote };
   }
   return null;

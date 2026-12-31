@@ -58,14 +58,10 @@ describe("transacciones reales de pavos en PostgreSQL", () => {
     await db.query("update outbox_jobs set locked_at=now()-interval '6 minutes' where aggregate_id=$1",[id]);
     expect((await db.query("select * from claim_wallet_job($1)",[id])).rows).toHaveLength(1);
   });
-  it("con paquetes solo se venden esos, a su precio exacto", async () => {
+  it("con paquetes, la barra mantiene cada precio hasta el siguiente sin pasar de su total", async () => {
     await db.exec("update wallet_packages set active=true");
-    const create = (vbucks: number, cents: number) => db.query<{ amount_cents:number }>("select * from create_wallet_topup($1,'mx',$2,$3,$4)",[customer,vbucks,cents,randomUUID()]);
-    for (const [vbucks, cents] of [[800,11500],[2400,28500],[4500,42000],[12500,100000]]) expect((await create(vbucks,cents)).rows[0].amount_cents).toBe(cents);
-    await db.exec("savepoint s");
-    await expect(create(1000,5000)).rejects.toThrow("package_required");
-    await db.exec("rollback to savepoint s");
-    await expect(create(800,4000)).rejects.toThrow("rate_changed");
+    const price = async (vbucks: number) => (await db.query<{ amount_cents:number }>("select amount_cents from wallet_topup_quote($1,'mx',$2)",[customer,vbucks])).rows[0].amount_cents;
+    for (const [vbucks, cents] of [[100,1438],[800,11500],[1000,14375],[2300,28500],[2400,28500],[3000,35625],[4400,42000],[4500,42000],[10000,93333],[12500,100000],[20000,160000]]) expect(await price(vbucks)).toBe(cents);
   });
   it("una recarga rechazada no aumenta el saldo", async () => {
     const t = (await db.query<{id:string}>("select id from create_wallet_topup($1,'mx',1000,5000,$2)",[customer,randomUUID()])).rows[0];

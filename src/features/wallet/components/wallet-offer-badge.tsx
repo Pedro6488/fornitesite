@@ -12,8 +12,9 @@ export function WalletOfferBadge({ offers }: { offers: PublicWalletOffers | null
   const highlight = offerHighlights(region, offers);
   if (!highlight) return null;
   const { basePer100, cheapest, bonus } = highlight;
-  const [first] = regionPackages(region, offers?.packages);
-  if (first) return <div className={styles.offer} role="note"><p>Paquetes desde <strong>{walletMoney(first.amount_cents, region)}</strong> ({n(first.vbucks)} pavos)</p></div>;
+  const packages = regionPackages(region, offers?.packages);
+  const [first] = packages, last = packages.at(-1);
+  if (first && last) return <div className={styles.offer} role="note"><p><strong>{walletMoney(Math.round(first.amount_cents * 100 / first.vbucks), region)}</strong> por cada 100 pavos · desde <strong>{walletMoney(Math.round(last.amount_cents * 100 / last.vbucks), region)}</strong> recargando {n(last.vbucks)} o más</p></div>;
   return <div className={styles.offer} role="note">
     <p><strong>{walletMoney(basePer100, region)}</strong> por cada 100 pavos{cheapest && <> · desde <strong>{walletMoney(cheapest.cents_per_100, region)}</strong> recargando {n(cheapest.min_vbucks)} o más</>}</p>
     {bonus && <p className={styles.promo}>🎁 {bonus.label}: <strong>+{(bonus.bonus_bp / 100).toLocaleString("es-MX")}% de regalo</strong> desde {n(bonus.min_vbucks)} pavos{bonus.first_topup_only ? " en tu primera recarga" : ""}, hasta el {new Date(bonus.ends_at).toLocaleDateString("es-MX", { day: "numeric", month: "long" })}.</p>}
