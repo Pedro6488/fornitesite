@@ -5,12 +5,16 @@ const RARITY: readonly (readonly [RegExp, string])[] = [
 ];
 const BASE = "#0b1022";
 
-function mix(color: string, other: string, share: number): string {
+export function mix(color: string, other: string, share: number): string {
   const channel = (value: string, at: number) => Number.parseInt(value.slice(at, at + 2), 16);
   return `#${[1, 3, 5].map((at) => Math.round(channel(color, at) * share + channel(other, at) * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
 }
 
+export function rarityColor(rarity: string): string {
+  return RARITY.find(([pattern]) => pattern.test(rarity))?.[1] ?? "#6b78c4";
+}
+
 export function rarityBackground(rarity: string): string {
-  const color = RARITY.find(([pattern]) => pattern.test(rarity))?.[1] ?? "#6b78c4";
+  const color = rarityColor(rarity);
   return `radial-gradient(circle at 50% 80%, ${mix(color, "#ffffff", 0.85)} 0%, ${mix(color, BASE, 0.72)} 45%, ${mix(color, BASE, 0.25)} 100%)`;
 }

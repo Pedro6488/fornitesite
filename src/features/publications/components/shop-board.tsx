@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Images } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
 import { useAdminFetch } from "@/features/admin/components/use-admin-request";
 import { BOARD_SCOPES, boardPages, type BoardScope } from "../domain/shop-board";
@@ -18,13 +18,16 @@ export function ShopBoard({ items, now }: { items: readonly CatalogItem[]; now: 
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => () => { for (const sheet of sheets) URL.revokeObjectURL(sheet.url); }, [sheets]);
+  // Las imágenes se liberan solo al crear otras o al salir: liberarlas antes rompe la descarga.
+  const urls = useRef<string[]>([]);
+  const release = () => { for (const url of urls.current.splice(0)) URL.revokeObjectURL(url); };
+  useEffect(() => release, []);
 
   const count = (scope: BoardScope) => boardPages(scope, items, now).length;
   const jobs = SCOPES.filter((scope) => chosen.includes(scope)).flatMap((scope) => Array.from({ length: count(scope) }, (_, page) => ({ scope, page: page + 1 })));
 
   async function create() {
-    setError(null); setSheets([]);
+    release(); setError(null); setSheets([]);
     const made: Sheet[] = [];
     const day = new Date().toLocaleDateString("en-CA");
     try {
@@ -33,14 +36,19 @@ export function ShopBoard({ items, now }: { items: readonly CatalogItem[]; now: 
         setProgress(`Creando imagen ${index + 1} de ${jobs.length}…`);
         const response = await adminFetch("/api/admin/publications/board", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(job) });
         made.push({ name: `sigfriedlootbox-${day}-${job.scope}-${job.page}.png`, url: URL.createObjectURL(await response.blob()) });
+        urls.current.push(made[made.length - 1].url);
         setSheets([...made]);
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "No fue posible crear las imágenes."); }
     finally { setProgress(null); }
   }
 
-  function downloadAll() {
-    for (const sheet of sheets) Object.assign(document.createElement("a"), { href: sheet.url, download: sheet.name }).click();
+  async function downloadAll() {
+    for (const sheet of sheets) {
+      Object.assign(document.createElement("a"), { href: sheet.url, download: sheet.name }).click();
+      // Sin pausa el navegador descarta parte de las descargas.
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
   }
 
   return <section className={`ac-card ${styles.board}`} aria-labelledby="shop-board">
@@ -53,7 +61,7 @@ export function ShopBoard({ items, now }: { items: readonly CatalogItem[]; now: 
     </div>
     <div className="ac-page-actions">
       <button type="button" className="ac-primary" disabled={Boolean(progress) || !jobs.length} onClick={() => void create()}><Images aria-hidden="true" size={17} />{progress ?? "Crear imágenes"}</button>
-      {sheets.length > 0 && !progress && <button type="button" className="ac-secondary" onClick={downloadAll}><Download aria-hidden="true" size={17} />Descargar todas ({sheets.length})</button>}
+      {sheets.length > 0 && !progress && <button type="button" className="ac-secondary" onClick={() => void downloadAll()}><Download aria-hidden="true" size={17} />Descargar todas ({sheets.length})</button>}
     </div>
     {error && <p className="ac-notice is-error" role="alert">{error}</p>}
     {sheets.length > 0 && <ul className={styles.sheets}>

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
+import { composeBundleImage } from "@/features/catalog/server/compose-bundle-image";
 
 const MAX_BYTES = 12 * 1024 * 1024;
 const HOSTS = new Set(["fortnite-api.com", "cdn.fortnite-api.com", "cdn2.unrealengine.com", "fnitem.shop"]);
@@ -8,18 +9,23 @@ const HOSTS = new Set(["fortnite-api.com", "cdn.fortnite-api.com", "cdn2.unreale
 export type Picture = Readonly<{ src: string; width: number; height: number }>;
 
 /** Las imágenes salen del catálogo, nunca de lo que mande el navegador; aun así solo se aceptan estos sitios. */
-function pictureUrl(value: string, origin: string): URL {
+async function download(value: string, origin: string): Promise<Buffer> {
   const url = new URL(value, origin);
-  const ours = value.startsWith("/api/catalog/bundle-image?") && url.origin === origin;
-  if (!ours && (url.protocol !== "https:" || !HOSTS.has(url.hostname) || url.port || url.username)) throw new Error(`Origen de imagen no permitido: ${url.hostname}`);
-  return url;
+  // La imagen propia de los lotes se arma aquí mismo: en los previews, pedirla por internet exige iniciar sesión.
+  if (value.startsWith("/api/catalog/bundle-image?") && url.origin === origin) {
+    const composed = await composeBundleImage(url.searchParams);
+    if (!composed) throw new Error("Imagen de lote no válida.");
+    return composed;
+  }
+  if (url.protocol !== "https:" || !HOSTS.has(url.hostname) || url.port || url.username) throw new Error(`Origen de imagen no permitido: ${url.hostname}`);
+  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10_000), cache: "no-store" });
+  if (!response.ok) throw new Error(`Imagen del catálogo: HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
 }
 
 /** Recorta el espacio vacío alrededor del objeto para que llene su cuadro, y lo deja en un tamaño ligero. */
 export async function loadPicture(value: string, origin: string, box: number, { sticker = false, closeUp = false } = {}): Promise<Picture> {
-  const response = await fetch(pictureUrl(value, origin), { redirect: "error", signal: AbortSignal.timeout(10_000), cache: "no-store" });
-  if (!response.ok) throw new Error(`Imagen del catálogo: HTTP ${response.status}`);
-  const input = Buffer.from(await response.arrayBuffer());
+  const input = await download(value, origin);
   if (input.length > MAX_BYTES) throw new Error("Imagen del catálogo demasiado grande.");
   const full = await sharp(input, { limitInputPixels: 20_000_000 }).ensureAlpha().png().toBuffer();
   // Una imagen lisa no se puede recortar: se usa completa.
