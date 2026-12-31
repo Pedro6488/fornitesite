@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import type { CatalogItem } from "@/features/catalog/domain/catalog-item";
 import { dayLabel, formatMxn, shortName } from "../domain/publication";
 import { BOARD_COLUMNS, BOARD_SCOPES, type BoardScope, type GridPage } from "../domain/shop-board";
+import { ContactBar } from "./contact-bar";
 import { loadBrand, loadPicture, type Picture } from "./publication-assets";
 import { BrandName, INK, LIME, PRICE_NOTE, PUBLICATION_HEIGHT, PUBLICATION_WIDTH, Watermark, contain, fitText, line } from "./publication-parts";
 import { rarityBackground } from "./rarity-background";
@@ -49,7 +50,7 @@ export async function drawGrid(input: { scope: BoardScope; page: GridPage; numbe
         </div>
         <div style={{ ...line, marginTop: 6, fontSize: 96, lineHeight: 1, color: scope === "leaving" ? "#ffb13d" : LIME, transform: "skewX(-6deg)" }}>{title}</div>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", height: PUBLICATION_HEIGHT - 180 - 74, padding: `0 0 0 ${SIDE}px` }}>
+      <div style={{ display: "flex", flexDirection: "column", height: PUBLICATION_HEIGHT - 180 - 82, padding: `0 0 0 ${SIDE}px` }}>
         {page.map((row, position) => <div key={position} style={{ display: "flex", height: HEADING + ART + PRICE + 20 + 6 }}>
           {row.map((group) => {
             const width = group.items.length * (TILE + GAP);
@@ -60,10 +61,7 @@ export async function drawGrid(input: { scope: BoardScope; page: GridPage; numbe
           })}
         </div>)}
       </div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 74, padding: `0 ${SIDE}px` }}>
-        <div style={{ display: "flex", fontSize: 42, color: LIME }}>sigfriedlootbox.com</div>
-        <div style={{ display: "flex", fontSize: 26, fontWeight: 600 }}>{PRICE_NOTE} · {number} de {total}</div>
-      </div>
+      <ContactBar height={82} note={`${PRICE_NOTE} · ${number} de ${total}`} />
       {[[270, 470], [810, 760], [270, 1060]].map(([left, top]) => <Watermark key={top} left={left} top={top} size={50} />)}
     </div>,
     {
