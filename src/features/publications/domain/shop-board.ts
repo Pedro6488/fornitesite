@@ -11,23 +11,41 @@ export const BOARD_SCOPES: Record<BoardScope, { label: string; hint: string; tit
   leaving: { label: "Lo que se va", hint: "Lo que sale de la tienda en las próximas 24 horas.", title: "Se va de la tienda", match: leavesWithinDay },
 };
 
-export const BOARD_COLUMNS = 6;
-export const BOARD_ROWS = 4;
+/** Cuántos objetos caben en un póster. */
+export const BOARD_PAGE_SIZE = 8;
+/** Con menos objetos una sección no llena un póster: se junta con las demás chicas. */
+const OWN_POSTER = 3;
 const OTHERS = "Más de la tienda";
 
+/** Un póster: una sección, o una parte de ella. `hero` es el objeto que va en grande a un lado. */
+export type PosterPage = Readonly<{ title: string; part: number; parts: number; hero: CatalogItem; items: readonly CatalogItem[] }>;
+
+/** La tienda completa serían demasiados pósteres: va en cuadrícula compacta. */
+export const BOARD_COLUMNS = 6;
+export const BOARD_ROWS = 4;
 /** Un tramo de una sección dentro de un renglón. */
 export type BoardGroup = Readonly<{ title: string; items: readonly CatalogItem[] }>;
-export type BoardPage = readonly (readonly BoardGroup[])[];
+export type GridPage = readonly (readonly BoardGroup[])[];
+export type BoardPage = Readonly<{ layout: "poster"; poster: PosterPage } | { layout: "grid"; rows: GridPage }>;
 
 export function boardItems(scope: BoardScope, items: readonly CatalogItem[], now: Date): CatalogItem[] {
   return items.filter((item) => isPublishable(item, now) && getCatalogCategory(item) !== "Música" && BOARD_SCOPES[scope].match(item, now));
 }
 
-/**
- * Las secciones van en el orden de la tienda y comparten renglón cuando caben,
- * para que una sección de un solo objeto no deje un renglón casi vacío.
- */
-export function boardPages(scope: BoardScope, items: readonly CatalogItem[], now: Date): BoardPage[] {
+const weight = (item: CatalogItem) => item.type === "Lote" ? 0 : item.type === "Atuendo" ? 1 : 2;
+
+/** Cada póster abre con el lote, siguen los atuendos y al final lo demás. */
+const showcaseOrder = (items: readonly CatalogItem[]) =>
+  items.toSorted((left, right) => weight(left) - weight(right) || (right.priceMxn ?? 0) - (left.priceMxn ?? 0));
+
+/** Parte en pósteres parejos: nunca queda uno de un solo objeto al final. */
+function split<T>(list: readonly T[]): T[][] {
+  const parts = Math.ceil(list.length / BOARD_PAGE_SIZE);
+  return Array.from({ length: parts }, (_, part) => list.slice(Math.round(part * list.length / parts), Math.round((part + 1) * list.length / parts)));
+}
+
+/** Las secciones, en el orden de la tienda. */
+function shopSections(scope: BoardScope, items: readonly CatalogItem[], now: Date): Map<string, CatalogItem[]> {
   const ordered = boardItems(scope, items, now).toSorted((left, right) =>
     (left.shopLayoutIndex ?? 999) - (right.shopLayoutIndex ?? 999) || (right.shopLayoutRank ?? 0) - (left.shopLayoutRank ?? 0));
   const sections = new Map<string, CatalogItem[]>();
@@ -35,6 +53,11 @@ export function boardPages(scope: BoardScope, items: readonly CatalogItem[], now
     const title = item.collaboration?.trim() || OTHERS;
     sections.set(title, [...(sections.get(title) ?? []), item]);
   }
+  return sections;
+}
+
+/** Las secciones comparten renglón cuando caben, para que una de un solo objeto no deje un renglón casi vacío. */
+function gridPages(sections: Map<string, CatalogItem[]>): GridPage[] {
   const rows: BoardGroup[][] = [];
   let free = 0;
   for (const [title, list] of sections) {
@@ -47,4 +70,27 @@ export function boardPages(scope: BoardScope, items: readonly CatalogItem[], now
     }
   }
   return Array.from({ length: Math.ceil(rows.length / BOARD_ROWS) }, (_, page) => rows.slice(page * BOARD_ROWS, (page + 1) * BOARD_ROWS));
+}
+
+/** Las secciones muy chicas se juntan al final. */
+function posterPages(sections: Map<string, CatalogItem[]>): PosterPage[] {
+  const own = [...sections].filter(([title, list]) => title !== OTHERS && list.length >= OWN_POSTER);
+  const rest = [...sections].filter(([title, list]) => title === OTHERS || list.length < OWN_POSTER).flatMap(([, list]) => list);
+  return [...own, ...(rest.length ? [[OTHERS, rest] as const] : [])].flatMap(([title, list]) => {
+    const chunks = split(showcaseOrder(list));
+    return chunks.map((chunk, index) => ({
+      title,
+      part: index + 1,
+      parts: chunks.length,
+      hero: chunk.find((item) => item.type === "Atuendo") ?? list.find((item) => item.type === "Atuendo") ?? chunk[0],
+      items: chunk,
+    }));
+  });
+}
+
+export function boardPages(scope: BoardScope, items: readonly CatalogItem[], now: Date): BoardPage[] {
+  const sections = shopSections(scope, items, now);
+  return scope === "all"
+    ? gridPages(sections).map((rows) => ({ layout: "grid", rows }))
+    : posterPages(sections).map((poster) => ({ layout: "poster", poster }));
 }
