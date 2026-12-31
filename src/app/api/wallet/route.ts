@@ -25,5 +25,5 @@ export async function GET(request: Request) {
     database.rpc("wallet_offers", { p_user: user.id }),
   ]);
   if ([account,rates,topups,movements,paused,offers].some((r) => r.error)) return NextResponse.json({ error: "El saldo de pavos aún no está disponible." }, { status: 503 });
-  return NextResponse.json({ balance: account.data?.balance ?? 0, frozen: account.data?.frozen ?? false, paused: paused.data === true, tiers: offers.data?.tiers ?? [], bonuses: offers.data?.bonuses ?? [], rates: rates.data, topups: topups.data, movements: movements.data, automaticDelivery: Boolean(getFnShopClient(database)), paymentDetails: PAYMENT_DETAILS, supportWhatsapp: process.env.WHATSAPP_BUSINESS_NUMBER?.replace(/\D/g, "") || "5215619857749" });
+  return NextResponse.json({ balance: account.data?.balance ?? 0, frozen: account.data?.frozen ?? false, paused: paused.data === true, tiers: offers.data?.tiers ?? [], bonuses: offers.data?.bonuses ?? [], packages: offers.data?.packages ?? [], rates: rates.data, topups: topups.data, movements: movements.data, automaticDelivery: Boolean(getFnShopClient(database)), paymentDetails: PAYMENT_DETAILS, supportWhatsapp: process.env.WHATSAPP_BUSINESS_NUMBER?.replace(/\D/g, "") || "5215619857749" });
 }

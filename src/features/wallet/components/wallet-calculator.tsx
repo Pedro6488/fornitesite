@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { ArrowDown, Gift, Minus, Plus } from "lucide-react";
 import { useStoreRegion, type StoreRegion } from "@/features/pricing/components/region-provider";
 import { walletMoney } from "../domain/wallet";
-import { nextOffer, topupQuote, WALLET_MAX, WALLET_MIN, type PublicWalletOffers, type TopupQuote } from "../domain/wallet-offers";
+import { nextOffer, regionPackages, snapToPackage, topupQuote, WALLET_MAX, WALLET_MIN, type PublicWalletOffers, type TopupQuote } from "../domain/wallet-offers";
 import styles from "./wallet-calculator.module.css";
 
 const PRESETS = [1000, 2800, 5000, 13500];
@@ -32,7 +32,7 @@ export function walletExample(credited: number) {
   return `${count} ${count === 1 ? pick.one : pick.many}`;
 }
 
-type Source = Pick<PublicWalletOffers, "rates" | "tiers" | "bonuses"> | null | undefined;
+type Source = Pick<PublicWalletOffers, "rates" | "tiers" | "bonuses" | "packages"> | null | undefined;
 type Props = {
   amount: number;
   onAmount: (value: number) => void;
@@ -51,8 +51,10 @@ export function WalletCalculator({ amount, onAmount, source, variant = "page", d
   const rate = source?.rates.find((item) => item.region === region);
   const tiers = (source?.tiers ?? []).filter((tier) => tier.region === region);
   const bonuses = (source?.bonuses ?? []).filter((bonus) => bonus.region === region);
-  const quote = topupQuote(amount, rate, tiers, bonuses);
-  const next = nextOffer(amount, rate, tiers, bonuses);
+  const packages = regionPackages(region, source?.packages);
+  const fixed = packages.length > 0;
+  const quote = topupQuote(amount, rate, tiers, bonuses, packages);
+  const next = fixed ? null : nextOffer(amount, rate, tiers, bonuses);
   const credited = quote?.credited ?? amount;
   const example = walletExample(credited);
 
@@ -71,6 +73,12 @@ export function WalletCalculator({ amount, onAmount, source, variant = "page", d
       {variant === "compact" && <div className={styles.region} role="group" aria-label="Región de pago">
         {(["mx", "us"] as StoreRegion[]).map((value) => <button key={value} type="button" aria-pressed={region === value} onClick={() => setRegion(value)}>{value === "mx" ? "México · MXN" : "USA · USD"}</button>)}
       </div>}
+      {fixed ? <>
+        <span id={`wallet-packages-${variant}`} className={styles.label}>¿Cuántos pavos quieres?</span>
+        <div className={styles.packages} role="group" aria-labelledby={`wallet-packages-${variant}`}>
+          {packages.map((pack) => <button type="button" key={pack.vbucks} aria-pressed={amount === pack.vbucks} disabled={disabled} onClick={() => onAmount(pack.vbucks)}><strong>{n(pack.vbucks)}</strong><span>pavos</span><b>{chipMoney(pack.amount_cents, region)}</b></button>)}
+        </div>
+      </> : <>
       <label htmlFor={`wallet-range-${variant}`} className={styles.label}>¿Cuántos pavos quieres?</label>
       <div className={styles.amountRow}>
         <button type="button" className={styles.step} aria-label="Quitar 500 pavos" disabled={disabled || amount <= WALLET_MIN} onClick={() => onAmount(clamp(amount - 500))}><Minus size={18} aria-hidden="true" /></button>
@@ -83,6 +91,7 @@ export function WalletCalculator({ amount, onAmount, source, variant = "page", d
         {markers.map((value) => <span key={value} className={styles.marker} data-reached={amount >= value || undefined} style={{ left: `${position(value)}%` }} aria-hidden="true" />)}
       </div>
       <div className={styles.chips}>{steps.map((value) => { const note = chipNote(value); return <button type="button" key={value} aria-pressed={amount === value} disabled={disabled} onClick={() => onAmount(value)}><strong>{n(value)}</strong>{note && <small>{note}</small>}</button>; })}</div>
+      </>}
     </div>
 
     <div className={styles.receipt}>

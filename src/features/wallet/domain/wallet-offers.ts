@@ -11,6 +11,20 @@ export type WalletBonus = {
   id: string; region: "mx" | "us"; label: string; min_vbucks: number; bonus_bp: number; bonus_cap: number | null;
   first_topup_only: boolean; ends_at: string; starts_at?: string; active?: boolean;
 };
+/** Paquete a precio fijo. Si la región tiene paquetes, solo se venden esos: sin tramos ni promociones. */
+export type WalletPackage = { region: "mx" | "us"; vbucks: number; amount_cents: number };
+export function regionPackages(region: "mx" | "us", packages: readonly WalletPackage[] | undefined) {
+  return (packages ?? []).filter((item) => item.region === region).toSorted((a, b) => a.vbucks - b.vbucks);
+}
+/** La cantidad tal cual si no hay paquetes; si los hay, el paquete más cercano. */
+export function snapToPackage(vbucks: number, packages: readonly WalletPackage[]) {
+  return packages.reduce<number | null>((best, item) => best === null || Math.abs(item.vbucks - vbucks) < Math.abs(best - vbucks) ? item.vbucks : best, null) ?? vbucks;
+}
+/** Tarifa con la que se compara un pedido: con paquetes, la del más chico que cubre su costo. */
+export function comparisonRate(rate: WalletRate | undefined, packages: readonly WalletPackage[], cost: number): WalletRate | undefined {
+  const pack = packages.find((item) => item.vbucks >= cost) ?? packages.at(-1);
+  return rate && pack ? { ...rate, cents_per_100: pack.amount_cents * 100 / pack.vbucks } : rate;
+}
 export type TopupQuote = { cents: number; centsPer100: number; tier: WalletTier | null; bonus: number; bonusRule: WalletBonus | null; credited: number; effectivePer100: number };
 
 export const WALLET_MIN = 100;
@@ -25,8 +39,15 @@ export function parseWalletAmount(raw: string | string[] | undefined | null) {
 const validAmount = (vbucks: number) => Number.isInteger(vbucks) && vbucks >= MIN && vbucks <= MAX && vbucks % 100 === 0;
 const bonusFor = (vbucks: number, rule: WalletBonus) => Math.min(Math.floor(vbucks * rule.bonus_bp / 10_000), rule.bonus_cap ?? Number.MAX_SAFE_INTEGER);
 
-export function topupQuote(vbucks: number, rate: WalletRate | undefined, tiers: readonly WalletTier[] = [], bonuses: readonly WalletBonus[] = []): TopupQuote | null {
+export function topupQuote(vbucks: number, rate: WalletRate | undefined, tiers: readonly WalletTier[] = [], bonuses: readonly WalletBonus[] = [], packages: readonly WalletPackage[] = []): TopupQuote | null {
   if (!rate?.active || !rate.cents_per_100 || !validAmount(vbucks)) return null;
+  const fixed = regionPackages(rate.region, packages);
+  if (fixed.length) {
+    const pack = fixed.find((item) => item.vbucks === vbucks);
+    if (!pack) return null;
+    const per100 = pack.amount_cents * 100 / vbucks;
+    return { cents: pack.amount_cents, centsPer100: per100, tier: null, bonus: 0, bonusRule: null, credited: vbucks, effectivePer100: per100 };
+  }
   const tier = tiers.filter((t) => t.region === rate.region && t.min_vbucks <= vbucks).toSorted((a, b) => b.min_vbucks - a.min_vbucks)[0] ?? null;
   const centsPer100 = tier?.cents_per_100 ?? rate.cents_per_100;
   const cents = vbucks / 100 * centsPer100;
@@ -107,7 +128,7 @@ export function checkLadder(rows: readonly LadderRow[], rate: WalletRate | undef
 export const effectiveWithBonus = (centsPer100: number, bonusBp: number) => centsPer100 * 10_000 / (10_000 + bonusBp);
 
 /** Lo que se puede mostrar sin sesión: tarifas activas y ofertas vigentes. */
-export type PublicWalletOffers = { rates: WalletRate[]; tiers: WalletTier[]; bonuses: WalletBonus[] };
+export type PublicWalletOffers = { rates: WalletRate[]; tiers: WalletTier[]; bonuses: WalletBonus[]; packages?: WalletPackage[] };
 
 /**
  * Resumen para anunciar los pavos de una región: la tarifa base, el precio por 100 más bajo

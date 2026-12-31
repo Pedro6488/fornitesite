@@ -18,6 +18,7 @@ import { GamePageHero } from "@/features/storefront/components/game-page-hero";
 import { OutOfHoursNotice } from "@/features/storefront/components/service-hours";
 import { PurchaseSteps } from "./purchase-steps";
 import { resolveCartAvailability } from "../application/cart-availability";
+import { comparisonRate, regionPackages } from "@/features/wallet/domain/wallet-offers";
 import { useWallet } from "@/features/wallet/components/use-wallet";
 import { notifyWalletChanged } from "@/features/wallet/components/use-wallet-balance";
 import { WalletMeter } from "@/features/wallet/components/wallet-meter";
@@ -116,7 +117,7 @@ export function CartCheckoutForm({ items }: { items: readonly CatalogItem[] }) {
   const walletCost = activeQuote?.totalVbucks ?? lines.reduce((sum,item) => sum+item.finalPriceVbucks,0);
   const walletPromo = wallet.data?.bonuses?.filter((bonus) => bonus.region === region).toSorted((a, b) => b.bonus_bp - a.bonus_bp)[0] ?? null;
   const walletBlockedItems = activeQuote?.lines.filter((line) => line.walletAllowed === false).map((line) => line.name) ?? [];
-  const walletComparison = activeQuote && wallet.data ? compareWalletPrice(region === "us" ? activeQuote.amountUsdCents : activeQuote.amountMxnCents, walletCost, wallet.data.rates?.find((rate) => rate.region === region)) : null;
+  const walletComparison = activeQuote && wallet.data ? compareWalletPrice(region === "us" ? activeQuote.amountUsdCents : activeQuote.amountMxnCents, walletCost, comparisonRate(wallet.data.rates?.find((rate) => rate.region === region), regionPackages(region, wallet.data.packages), walletCost)) : null;
   const insufficientWallet = !wallet.data || walletBlockedItems.length > 0 || wallet.data.frozen || wallet.data.paused || wallet.data.balance < walletCost || !wallet.data.automaticDelivery;
   const paymentSource = paymentChoice ?? (commerce.authenticated && !insufficientWallet ? "wallet" : "external");
   const useWalletPayment = paymentSource === "wallet" && commerce.authenticated;

@@ -21,6 +21,9 @@ Al confirmar objetos, se elige pago habitual o pavos; no se aceptan pagos combin
 
 Los precios públicos salen de `getPublicWalletOffers()` (`wallet_offers(null)` y las tarifas activas). Si una región no tiene tarifa, no se anuncia ningún precio y la calculadora muestra "Precio por definir". "Alcanza para" usa 1 pavo de la tienda = 1 pavo del precio en Fortnite.
 
+
+Si una región tiene **paquetes a precio fijo** (`wallet_packages`; hoy México: 800 / $115, 2,400 / $285, 4,500 / $420 y 12,500 / $1,000), solo se venden esos paquetes: no aplican la tarifa por 100, los tramos ni las promociones. La tarifa sigue habilitando o apagando la región. Los precios se cambian en la tabla `wallet_packages`.
+
 ## Administración
 
 El admin de pavos tiene tres vistas, una por trabajo, con pestañas entre ellas:

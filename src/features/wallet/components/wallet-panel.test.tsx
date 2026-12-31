@@ -101,6 +101,24 @@ describe("cantidad desde la portada",() => {
   });
 });
 
+describe("paquetes a precio fijo",() => {
+  const packages=[[800,11500],[2400,28500],[4500,42000],[12500,100000]].map(([vbucks,amount_cents]) => ({ region:"mx" as const,vbucks,amount_cents }));
+  const offers={ rates:[{ region:"mx" as const,active:true,cents_per_100:750 }],tiers:[],bonuses:[],packages };
+  it("solo ofrece los paquetes, sin barra, con su precio exacto",() => {
+    state.authenticated=false;
+    render(<WalletPanel offers={offers} />);
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{ name:/^800/ }));
+    expect(screen.getByText(/^Pagas por/).parentElement).toHaveTextContent("$115.00 MXN");
+    expect(screen.getByRole("link",{ name:"Inicia sesión para comprar" })).toHaveAttribute("href",`/cuenta?next=${encodeURIComponent("/pavos?cantidad=800#recargar")}`);
+  });
+  it("una cantidad que no es paquete cae en el más cercano",() => {
+    state.authenticated=false;
+    render(<WalletPanel offers={offers} initialAmount={13500} />);
+    expect(screen.getByText(/^Pagas por/).parentElement).toHaveTextContent("$1,000.00 MXN");
+  });
+});
+
 describe("escala de la barra",() => {
   it("ida y vuelta exacta en múltiplos de 100 y más recorrido para recargas chicas",() => {
     for (const amount of [100,1000,2800,4500,5000,13500,50000]) expect(fromSlider(toSlider(amount))).toBe(amount);

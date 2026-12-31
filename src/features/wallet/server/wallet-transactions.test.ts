@@ -31,6 +31,7 @@ beforeEach(async () => {
   await db.query("insert into commerce_sessions(id,anonymous_token_hash,user_id) values($1,'test-token',$2)",[session,customer]);
   await db.query("insert into game_id_validations(id,commerce_session_id,user_id,platform,submitted_id,epic_account_id,display_name,status) values($1,$2,$3,'epic','Player','0123456789abcdef0123456789abcdef','Player','ready')",[validation,session,customer]);
   await db.exec("update wallet_rates set active=true,cents_per_100=500");
+  await db.exec("update wallet_packages set active=false");
 });
 afterEach(async () => { await db.exec("rollback"); });
 
@@ -56,6 +57,15 @@ describe("transacciones reales de pavos en PostgreSQL", () => {
     expect((await db.query("select * from claim_wallet_job($1)",[id])).rows).toHaveLength(0);
     await db.query("update outbox_jobs set locked_at=now()-interval '6 minutes' where aggregate_id=$1",[id]);
     expect((await db.query("select * from claim_wallet_job($1)",[id])).rows).toHaveLength(1);
+  });
+  it("con paquetes solo se venden esos, a su precio exacto", async () => {
+    await db.exec("update wallet_packages set active=true");
+    const create = (vbucks: number, cents: number) => db.query<{ amount_cents:number }>("select * from create_wallet_topup($1,'mx',$2,$3,$4)",[customer,vbucks,cents,randomUUID()]);
+    for (const [vbucks, cents] of [[800,11500],[2400,28500],[4500,42000],[12500,100000]]) expect((await create(vbucks,cents)).rows[0].amount_cents).toBe(cents);
+    await db.exec("savepoint s");
+    await expect(create(1000,5000)).rejects.toThrow("package_required");
+    await db.exec("rollback to savepoint s");
+    await expect(create(800,4000)).rejects.toThrow("rate_changed");
   });
   it("una recarga rechazada no aumenta el saldo", async () => {
     const t = (await db.query<{id:string}>("select id from create_wallet_topup($1,'mx',1000,5000,$2)",[customer,randomUUID()])).rows[0];
@@ -291,7 +301,7 @@ describe("transacciones reales de pavos en PostgreSQL", () => {
       // Sin costo capturado, ningún tramo ni bono vigente se aplica al cobrar.
       await db.exec("update wallet_rates set cost_cents_per_100=null where region='mx'");
       expect(await quoteOf(5000)).toMatchObject({ cents_per_100:750, bonus_vbucks:0 });
-      expect((await db.query<{ o:{ tiers:unknown[]; bonuses:unknown[] } }>("select wallet_offers($1) as o",[customer])).rows[0].o).toEqual({ tiers:[], bonuses:[] });
+      expect((await db.query<{ o:{ tiers:unknown[]; bonuses:unknown[] } }>("select wallet_offers($1) as o",[customer])).rows[0].o).toEqual({ packages:[], tiers:[], bonuses:[] });
     });
 
     it("el bono de primera recarga desaparece después de la primera recarga aprobada", async () => {
