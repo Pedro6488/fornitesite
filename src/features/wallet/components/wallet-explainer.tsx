@@ -10,7 +10,7 @@ import styles from "./wallet-explainer.module.css";
 
 export const walletBenefits = [
   { icon: Zap, title: "Entrega al instante", text: "Pagas con tu saldo y el envío empieza solo. Sin subir comprobante ni esperar a que revisemos el pago de cada pedido." },
-  { icon: Gift, title: "Más pavos por tu dinero", text: "Las recargas grandes pueden salir más baratas por cada 100, y en temporada de promoción te regalamos pavos extra." },
+  { icon: Gift, title: "Más pavos por tu dinero", text: "Las recargas grandes salen más baratas por cada pavo." },
   { icon: RotateCcw, title: "Tu saldo, de vuelta", text: "Si un objeto no se puede enviar, sus pavos regresan a tu saldo al momento, sin trámites." },
   { icon: ShieldCheck, title: "Sin tu contraseña", text: "Solo usamos tu ID de Fortnite para regalarte los objetos. Tu cuenta de Epic no se toca." },
 ] as const;
@@ -40,7 +40,7 @@ export function WalletCompare() {
 }
 
 export const walletSteps = [
-  { title: "Elige tu recarga", text: "De 100 a 50,000 pavos. Ves el total y el regalo antes de comprar." },
+  { title: "Elige tu recarga", text: "Escoge cuántos pavos quieres. Ves el total antes de comprar." },
   { title: "Paga y sube tu comprobante", text: "Transferencia en México o PayPal en USA, con tu referencia RECARGA-… en el concepto." },
   { title: "Confirmamos tu pago", text: "Revisamos la referencia, acreditamos tu saldo y te avisamos por WhatsApp." },
   { title: "Compra al instante", text: "En el checkout elige “Mis pavos de la tienda”: el envío empieza solo." },

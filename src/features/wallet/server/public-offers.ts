@@ -17,7 +17,7 @@ export async function getPublicWalletOffers(): Promise<PublicWalletOffers | null
       database.rpc("wallet_offers", { p_user: null }),
     ]);
     if (rates.error || offers.error) return null;
-    return { rates: (rates.data ?? []) as WalletRate[], tiers: offers.data?.tiers ?? [], bonuses: offers.data?.bonuses ?? [] };
+    return { rates: (rates.data ?? []) as WalletRate[], tiers: offers.data?.tiers ?? [], bonuses: offers.data?.bonuses ?? [], packages: offers.data?.packages ?? [] };
   } catch {
     return null;
   }

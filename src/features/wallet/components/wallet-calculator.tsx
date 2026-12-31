@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { ArrowDown, Gift, Minus, Plus } from "lucide-react";
 import { useStoreRegion, type StoreRegion } from "@/features/pricing/components/region-provider";
 import { walletMoney } from "../domain/wallet";
-import { nextOffer, topupQuote, WALLET_MAX, WALLET_MIN, type PublicWalletOffers, type TopupQuote } from "../domain/wallet-offers";
+import { nextOffer, offerThresholds, regionPackages, topupQuote, WALLET_MAX, WALLET_MIN, type PublicWalletOffers, type TopupQuote } from "../domain/wallet-offers";
 import styles from "./wallet-calculator.module.css";
 
 const PRESETS = [1000, 2800, 5000, 13500];
@@ -32,7 +32,7 @@ export function walletExample(credited: number) {
   return `${count} ${count === 1 ? pick.one : pick.many}`;
 }
 
-type Source = Pick<PublicWalletOffers, "rates" | "tiers" | "bonuses"> | null | undefined;
+type Source = Pick<PublicWalletOffers, "rates" | "tiers" | "bonuses" | "packages"> | null | undefined;
 type Props = {
   amount: number;
   onAmount: (value: number) => void;
@@ -51,20 +51,22 @@ export function WalletCalculator({ amount, onAmount, source, variant = "page", d
   const rate = source?.rates.find((item) => item.region === region);
   const tiers = (source?.tiers ?? []).filter((tier) => tier.region === region);
   const bonuses = (source?.bonuses ?? []).filter((bonus) => bonus.region === region);
-  const quote = topupQuote(amount, rate, tiers, bonuses);
-  const next = nextOffer(amount, rate, tiers, bonuses);
+  const packages = regionPackages(region, source?.packages);
+  const fixed = packages.length > 0;
+  const quote = topupQuote(amount, rate, tiers, bonuses, packages);
+  const next = nextOffer(amount, rate, tiers, bonuses, packages);
   const credited = quote?.credited ?? amount;
   const example = walletExample(credited);
 
   // Escalones reales (tramos y promociones) más cantidades típicas, sin repetir.
-  const steps = [...new Set([...PRESETS, ...tiers.map((t) => t.min_vbucks), ...bonuses.map((b) => b.min_vbucks)])].toSorted((a, b) => a - b).slice(0, 7);
+  const steps = [...new Set(fixed ? packages.map((p) => p.vbucks) : [...PRESETS, ...tiers.map((t) => t.min_vbucks), ...bonuses.map((b) => b.min_vbucks)])].toSorted((a, b) => a - b).slice(0, 7);
   const chipNote = (value: number) => {
-    const chip = topupQuote(value, rate, tiers, bonuses);
+    const chip = topupQuote(value, rate, tiers, bonuses, packages);
     if (!chip) return null;
     if (chip.bonus > 0) return `+${n(chip.bonus)} 🎁`;
     return chipMoney(chip.cents, region);
   };
-  const markers = [...new Set([...tiers.map((t) => t.min_vbucks), ...bonuses.map((b) => b.min_vbucks)])];
+  const markers = [...new Set(offerThresholds(region, tiers, bonuses, packages))];
 
   return <div className={`${styles.calc} ${variant === "compact" ? styles.compact : ""}`}>
     <div className={styles.controls}>
@@ -91,11 +93,11 @@ export function WalletCalculator({ amount, onAmount, source, variant = "page", d
       <div className={styles.get}><small>Recibes en tu saldo</small><strong key={credited}>{n(credited)}</strong><span>pavos de la tienda</span>
         {quote && quote.bonus > 0 && <em><Gift size={14} aria-hidden="true" /> {n(amount)} + {n(quote.bonus)} de regalo</em>}</div>
       <ul className={styles.facts}>
-        {quote && (quote.tier || quote.bonus > 0) && <li>Te sale en <strong>{walletMoney(Math.round(quote.effectivePer100), region)} por cada 100</strong></li>}
+        {quote && (fixed || quote.tier || quote.bonus > 0) && <li>Te sale en <strong>{walletMoney(Math.round(quote.effectivePer100), region)} por cada 100</strong></li>}
         {example && <li>Alcanza para <strong>{example}</strong></li>}
         {!quote && <li>Las recargas de tu región abren muy pronto. Mientras, puedes comprar con el pago habitual.</li>}
       </ul>
-      {next && <p className={styles.next}>Agrega <strong>{n(next.add)} pavos</strong> y {next.quote.bonus > (quote?.bonus ?? 0) ? <>recibes <strong>+{n(next.quote.bonus)} de regalo</strong></> : <>baja a <strong>{walletMoney(next.quote.centsPer100, region)} por 100</strong></>}. <button type="button" disabled={disabled} onClick={() => onAmount(next.target)}>Subir a {n(next.target)}</button></p>}
+      {next && <p className={styles.next}>Agrega <strong>{n(next.add)} pavos</strong> y {next.quote.bonus > (quote?.bonus ?? 0) ? <>recibes <strong>+{n(next.quote.bonus)} de regalo</strong></> : next.quote.cents <= (quote?.cents ?? 0) ? <>los llevas <strong>por el mismo precio</strong></> : <>baja a <strong>{walletMoney(Math.round(next.quote.centsPer100), region)} por 100</strong></>}. <button type="button" disabled={disabled} onClick={() => onAmount(next.target)}>Subir a {n(next.target)}</button></p>}
       {children?.(quote)}
       {quote && <p className={styles.terms}>Precios por tiempo limitado: pueden cambiar sin previo aviso. Al crear tu recarga, su precio queda fijo 48 horas para que la pagues.</p>}
     </div>

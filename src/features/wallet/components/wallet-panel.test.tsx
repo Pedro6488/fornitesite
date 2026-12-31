@@ -101,6 +101,24 @@ describe("cantidad desde la portada",() => {
   });
 });
 
+describe("paquetes a precio fijo",() => {
+  const packages=[[800,8000],[2400,21600],[4500,37350],[12500,93750]].map(([vbucks,amount_cents]) => ({ region:"mx" as const,vbucks,amount_cents }));
+  const offers={ rates:[{ region:"mx" as const,active:true,cents_per_100:750 }],tiers:[],bonuses:[],packages };
+  it("la barra cobra los mismos precios que la base",() => {
+    state.authenticated=false;
+    render(<WalletPanel offers={offers} />);
+    for (const [amount,price] of [[800,"$80.00"],[1000,"$100.00"],[2300,"$216.00"],[3000,"$270.00"],[4400,"$373.50"],[10000,"$830.00"],[12500,"$937.50"],[20000,"$1,500.00"]] as const) {
+      fireEvent.change(screen.getByRole("slider"),slide(amount));
+      expect(screen.getByText(/^Pagas por/).parentElement).toHaveTextContent(price);
+    }
+  });
+  it("avisa cuando el siguiente paquete sale por el mismo precio",() => {
+    state.authenticated=false;
+    render(<WalletPanel offers={offers} initialAmount={2300} />);
+    expect(screen.getByText(/Agrega/)).toHaveTextContent("Agrega 100 pavos y los llevas por el mismo precio");
+  });
+});
+
 describe("escala de la barra",() => {
   it("ida y vuelta exacta en múltiplos de 100 y más recorrido para recargas chicas",() => {
     for (const amount of [100,1000,2800,4500,5000,13500,50000]) expect(fromSlider(toSlider(amount))).toBe(amount);
